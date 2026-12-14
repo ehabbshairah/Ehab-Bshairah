@@ -1,0 +1,5 @@
+#!/bin/bash
+# removebg IN.jpg [OUT.png]  -> transparent PNG (rembg, isnet-general-use model). Works on a folder too: removebg in_dir/ out_dir/
+in="$1"; out="${2:-${1%.*}_nobg.png}"
+if [ -d "$in" ]; then mkdir -p "$out"; exec /opt/rembg/bin/rembg p -m isnet-general-use "$in" "$out"; fi
+/opt/rembg/bin/rembg i -m isnet-general-use "$in" "$out" && echo "-> $out"

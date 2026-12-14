@@ -1,0 +1,27 @@
+#!/opt/whisper/bin/python
+"""checkvoice AUDIO "expected text | file.txt"  : listens to the audio with Whisper and lists words that
+sound different from the script (possible mispronunciations). Exit code 1 if differences were found."""
+import sys, os, re, difflib, importlib.machinery, importlib.util
+here = os.path.dirname(os.path.realpath(__file__))
+spec = importlib.util.spec_from_loader('tr', importlib.machinery.SourceFileLoader('tr', os.path.join(here, 'transcribe')))
+tr = importlib.util.module_from_spec(spec); spec.loader.exec_module(tr)
+def norm(t):
+    t = re.sub('[ً-ْٰـ]', '', t)                        # diacritics, tatweel
+    t = re.sub('[إأآٱ]', 'ا', t); t = t.replace('ة', 'ه').replace('ى', 'ي')   # spelling variants Whisper mixes up
+    t = re.sub(r'[^\w\s]', ' ', t)
+    return [re.sub('[اه]$', 'ه', w) for w in t.split()]   # شاورما = شاورمة
+if __name__ == '__main__':
+    if len(sys.argv) < 3: sys.exit(__doc__)
+    audio, exp = sys.argv[1], sys.argv[2]
+    if os.path.isfile(exp): exp = open(exp, encoding='utf-8').read()
+    heard = ' '.join(s.text for s in tr.run(audio))
+    A, B = norm(exp), norm(heard)
+    sm = difflib.SequenceMatcher(a=A, b=B, autojunk=False); bad = []
+    for op, a1, a2, b1, b2 in sm.get_opcodes():
+        if op != 'equal': bad.append((' '.join(A[a1:a2]) or '∅', ' '.join(B[b1:b2]) or '∅'))
+    score = sm.ratio() * 100
+    print(f"heard: {heard.strip()}")
+    print(f"match: {score:.0f}%")
+    for e, h in bad: print(f"  ✗ expected «{e}»  heard «{h}»")
+    if not bad: print("  ✓ every word matched")
+    sys.exit(1 if bad else 0)

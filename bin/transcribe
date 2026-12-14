@@ -1,0 +1,33 @@
+#!/opt/whisper/bin/python
+"""transcribe FILE [lang=ar] : speech -> FILE.srt, FILE.txt, FILE.words.json (Whisper large-v3-turbo, CPU)"""
+import sys, os, json, subprocess, warnings
+warnings.filterwarnings('ignore')
+import numpy as np
+def load(f):
+    raw = subprocess.run(['ffmpeg','-loglevel','error','-i',f,'-vn','-f','s16le','-ac','1','-ar','16000','-'],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.int16).astype(np.float32) / 32768
+_m = None
+def model():
+    global _m
+    if _m is None:
+        from faster_whisper import WhisperModel
+        _m = WhisperModel(os.environ.get('WHISPER_MODEL','large-v3-turbo'), device='cpu', compute_type='int8', cpu_threads=os.cpu_count())
+    return _m
+def run(f, lang='ar', words=False):
+    segs, _ = model().transcribe(load(f), language=lang, beam_size=5, word_timestamps=words, vad_filter=True)
+    return list(segs)
+def ts(x):
+    h, m, s = int(x // 3600), int(x % 3600 // 60), x % 60
+    return f"{h:02d}:{m:02d}:{int(s):02d},{int(round((s % 1) * 1000)) % 1000:03d}"
+if __name__ == '__main__':
+    if len(sys.argv) < 2: sys.exit(__doc__)
+    f = sys.argv[1]; lang = sys.argv[2] if len(sys.argv) > 2 else 'ar'; base = os.path.splitext(f)[0]
+    segs = run(f, lang, words=True)
+    with open(base + '.srt', 'w') as o:
+        for i, s in enumerate(segs, 1): o.write(f"{i}\n{ts(s.start)} --> {ts(s.end)}\n{s.text.strip()}\n\n")
+    text = ' '.join(s.text.strip() for s in segs)
+    open(base + '.txt', 'w').write(text + '\n')
+    json.dump([{'w': w.word.strip(), 't': w.start, 'e': w.end, 'p': round(w.probability, 3)} for s in segs for w in (s.words or [])],
+              open(base + '.words.json', 'w'), ensure_ascii=False, indent=0)
+    print(text); print(f"-> {base}.srt  {base}.txt  {base}.words.json", file=sys.stderr)

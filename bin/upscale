@@ -1,0 +1,5 @@
+#!/bin/bash
+# upscale IN.png [OUT.png] [scale 2|3|4]  -> AI upscaling (Real-ESRGAN, CPU: slow, ~1 min per small photo)
+in="$1"; s="${3:-4}"; out="${2:-${1%.*}_x${s}.png}"
+if [ "$s" = 4 ]; then m=realesrgan-x4plus; else m=realesr-animevideov3; fi
+/opt/realesrgan/realesrgan-ncnn-vulkan -i "$in" -o "$out" -n $m -s $s -m /opt/realesrgan/models >/dev/null 2>&1 && echo "-> $out"

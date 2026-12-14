@@ -25,6 +25,19 @@ The user makes marketing and tutorial videos (Arabic). Reply in Arabic, Levantin
   phrases allowed) and commit it, so the fix is permanent.
 - Not 100% guaranteed; never claim it is. Claude cannot listen to audio — say so when relevant.
 
+## Image & speech tools (installed by install.sh)
+- `removebg IN [OUT.png]` (or a folder) — background removal, rembg isnet-general-use. Very good on food photos.
+- `upscale IN [OUT] [2|3|4]` — Real-ESRGAN on CPU (Vulkan llvmpipe). Slow: ~1 min for a 250x190 photo at 4x.
+  Use for single photos, never for whole videos.
+- `transcribe FILE [lang]` — Whisper large-v3-turbo (faster-whisper, int8 CPU) → FILE.srt/.txt/.words.json.
+  ~30 s of speech in ~12 s. Decode audio with ffmpeg (the bundled PyAV is incompatible).
+- `checkvoice AUDIO "script"` — Whisper listens and lists words that differ from the script.
+  Reliable for normal MSA; NOT reliable for food names / dialect / brand words: Whisper hears «المنقيش» for
+  «المناقيش» and «الشاورنه» for «الشاورما» from every voice. Treat those flags as hints; confirm with the user.
+- rembg and Whisper live in their own venvs (/opt/rembg, /opt/whisper): rembg needs Pillow 13, moviepy needs <12.
+- Network: Hugging Face hosts are allowed in the ehab-bshairah environment (huggingface.co, us.aws.cdn.hf.co,
+  cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, cdn-lfs.hf.co).
+
 ## Video template (projects/jwana)
 Vertical 1080x1920 app-tutorial video from a phone screen recording:
 1. tts.py — narration per section + word timings → words.json
