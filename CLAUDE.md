@@ -47,6 +47,10 @@ The user makes marketing and tutorial videos (Arabic). Reply in Arabic, Levantin
 - promo/ — Reels/TikTok promo from JSON (hook / product / cta scenes). Product photos get removebg automatically.
   `python3 templates/promo/make.py CONFIG.json [--preview]`. Example: templates/promo/example/jwana-offer.json
   (28 s, renders in ~1.5 min). Themes: gold, red, green, blue. Video length follows the spoken text: shorter "say" → shorter video.
+- story/ — cinematic food story reel: full-screen photos, slow camera moves, rising steam, narrated story, logo outro.
+  `python3 templates/story/make.py CONFIG.json [--preview]`. Example: projects/jwana/reel-menu/jwana-story.json (52 s, ~3 min render).
+  Per dish: focus/focus2/zoom (camera), steam points (0..1 of the photo), steamStrength (raise on bright photos).
+  The user prefers this style over promo/ for food. NEVER invent dish names — ask the user for the menu names.
 - captions/ — animated captions on the user's own video (any size). Whisper → words.
   `python3 templates/captions/make.py VIDEO [--style pop|box] [--fix "wrong=right"] [--preview]`
   Fixes are saved in captions_fixes.txt next to the video. Keeps original audio.
@@ -65,7 +69,8 @@ Style: dark brown/gold theme, Cairo font, gold highlight boxes with spotlight di
 Always check rendered frames visually before sending.
 
 ## Projects
-- jwana: Jwana restaurant digital menu guide (83 s) + promo reel output/jwana-offer.mp4 (28 s).
+- jwana: Jwana restaurant digital menu guide (83 s) + promo reel output/jwana-offer.mp4 (28 s) + story reel output/jwana-story.mp4 (52 s,
+  7 dishes: ايطالي دجاج، بيتزا الخضار، شاورما لحم، مطبقات، بيتزا زنجر، بيتزا دجاج، وجبة زنجر). HD logo: assets/logo-hd.png.
   Dish photos (upscaled 4x): projects/jwana/assets/{shawarma,zinger,fajita}.png. Phone 06 534 9797, Instagram @jwana.restaurant,
   slogan "جوانا عايش جوانا". 9 languages in the menu.
 
