@@ -3,7 +3,7 @@
 usage:  python3 make.py CONFIG.json [--preview]      -> output next to the config: <name>.mp4 (+ .srt)
 Scenes:
   {"type":"hook", "text":"جوعان؟|عندنا *الحل*!"}        '|' = new line, *word* = gold word. Spoken as written.
-  {"type":"product", "image":"dish.jpg", "name":"...", "desc":"...", "price":"3.00", "currency":"د.أ",
+  {"type":"product", "image":"dish.jpg", "name":"...", "desc":"...", "price":"3.00" (optional: no badge), "currency":"د.أ",
    "say":"what the voice says", "price_word":"بثلاثة"}       background is removed automatically
   {"type":"cta", "button":"اطلب الآن", "say":"...", "lines":[["📞","06 534 9797"],["📸","@name"]]}
 Top level: "name", "voice" (default fahed), "rate", "brand": {"logo", "theme": gold|red|green|blue or colours}
@@ -79,7 +79,7 @@ def main():
                 if (pw and pw in w['w']) or (not pw and (re.search(r'\d', w['w']) or any(n in w['w'] for n in NUMWORDS))):
                     at = w['t']; break
             s['priceAt'] = at if at is not None else t + dur * 0.45
-            effects += [(fx['whoosh'], t - 0.2), (fx['impact'], t + 0.45), (fx['pop'], s['priceAt'])]
+            effects += [(fx['whoosh'], t - 0.2), (fx['impact'], t + 0.45)] + ([(fx['pop'], s['priceAt'])] if s.get('price') else [])
         elif typ == 'cta':
             s.setdefault('lines', []); effects += [(fx['whoosh'], t - 0.2), (fx['shimmer'], t + 0.5)]
         scenes.append(s); t += dur
