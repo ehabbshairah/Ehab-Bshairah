@@ -71,3 +71,17 @@ Always check rendered frames visually before sending.
 
 ## Saving work
 The container is temporary. Commit and push finished work (scripts, dictionary, final videos) to this repo.
+
+## Status / handoff (last updated 2026-12-14)
+- Repo: github.com/ehabbshairah/ehab-bshairah (private). Environment: **ehab-bshairah** (setup script + HF hosts +
+  voice hosts). The old Default environment has no setup script any more (only the two voice hosts).
+- Start new chats with environment "ehab-bshairah" + this repo. The setup script had not yet been proven in a fresh
+  session at handoff: if tools are missing, run install.sh and check `which arvoice tashkeel removebg transcribe ffmpeg blender`.
+- First use downloads models on demand: Whisper large-v3-turbo (~1.6 GB), rembg isnet (~180 MB), tashkeel ONNX.
+- Delivered: Jwana menu guide (83 s), Jwana promo reel (28 s), promo + captions templates, all in this repo.
+- Open items:
+  - The user hasn't confirmed how Fahed says «جوانا» (dictionary: جْوانا). Ask if unsure.
+  - checkvoice flags «المناقيش» / «الشاورما» — Whisper artifacts, not proven mispronunciations.
+  - Ideas offered, not done: landscape YouTube version, 30 s ad, English version of the Jwana video; menu/price-list
+    template; branded intro/outro; ElevenLabs/voice cloning (needs an API key via request_credential);
+    stock footage (Pexels/Pixabay need network hosts allowed).
