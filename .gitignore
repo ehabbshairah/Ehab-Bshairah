@@ -8,3 +8,7 @@ projects/*/build/music_raw.wav
 projects/*/build/log_*.txt
 projects/*/build/ovlist.txt
 __pycache__/
+# template work folders (rebuildable)
+*_work/
+*_capwork/
+templates/engine/sfx/

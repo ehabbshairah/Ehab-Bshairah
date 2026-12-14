@@ -38,6 +38,20 @@ The user makes marketing and tutorial videos (Arabic). Reply in Arabic, Levantin
 - Network: Hugging Face hosts are allowed in the ehab-bshairah environment (huggingface.co, us.aws.cdn.hf.co,
   cas-server.xethub.hf.co, cas-bridge.xethub.hf.co, cdn-lfs.hf.co).
 
+## Templates (templates/) — prefer these for new videos
+- engine/render.js — any HTML page with window.setData(d)/window.render(t) → video. 4 parallel Chromium workers.
+  `node render.js PAGE DATA.json OUT.mp4 [--alpha → .mov] [--fps N]`, `--preview DIR t1 t2…` for stills.
+  Page gotcha: anything wider than the page (rays, big scaled cards) shifts RTL screenshots sideways — wrap it in an
+  `overflow:hidden` container. Gold gradient text needs bottom padding or the dots under ي are clipped.
+- engine/studio.py — say() narration + word timings (auto tashkeel), music(seconds, mood upbeat|calm), sfx(), mix().
+- promo/ — Reels/TikTok promo from JSON (hook / product / cta scenes). Product photos get removebg automatically.
+  `python3 templates/promo/make.py CONFIG.json [--preview]`. Example: templates/promo/example/jwana-offer.json
+  (28 s, renders in ~1.5 min). Themes: gold, red, green, blue. Video length follows the spoken text: shorter "say" → shorter video.
+- captions/ — animated captions on the user's own video (any size). Whisper → words.
+  `python3 templates/captions/make.py VIDEO [--style pop|box] [--fix "wrong=right"] [--preview]`
+  Fixes are saved in captions_fixes.txt next to the video. Keeps original audio.
+- Always run --preview and look at the stills before the full render.
+
 ## Video template (projects/jwana)
 Vertical 1080x1920 app-tutorial video from a phone screen recording:
 1. tts.py — narration per section + word timings → words.json
@@ -51,7 +65,8 @@ Style: dark brown/gold theme, Cairo font, gold highlight boxes with spotlight di
 Always check rendered frames visually before sending.
 
 ## Projects
-- jwana: Jwana restaurant digital menu guide (83 s). Phone 06 534 9797, Instagram @jwana.restaurant,
+- jwana: Jwana restaurant digital menu guide (83 s) + promo reel output/jwana-offer.mp4 (28 s).
+  Dish photos (upscaled 4x): projects/jwana/assets/{shawarma,zinger,fajita}.png. Phone 06 534 9797, Instagram @jwana.restaurant,
   slogan "جوانا عايش جوانا". 9 languages in the menu.
 
 ## Saving work

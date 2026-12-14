@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../fonts/fonts.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:clip;font-family:'Cairo','Noto Color Emoji',sans-serif;background:#000}
+.abs{position:absolute}
+#bg{position:absolute;inset:0}
+#rays{position:absolute;left:-460px;top:-100px;width:2000px;height:2000px;opacity:.16;
+  background:repeating-conic-gradient(from 0deg,var(--accent) 0deg 7deg,transparent 7deg 20deg);
+  -webkit-mask:radial-gradient(circle,#000 10%,transparent 62%);mask:radial-gradient(circle,#000 10%,transparent 62%)}
+.gold{padding:.05em 0 .32em;margin-bottom:-.32em;background:linear-gradient(180deg,var(--hi) 0%,var(--accent) 50%,var(--deep) 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+#logo{left:0;right:0;top:70px;text-align:center}
+#logo img{height:150px}
+.scene{position:absolute;inset:0}
+.hookline{position:absolute;left:0;right:0;text-align:center;font-weight:900;line-height:1.25}
+.hookline span{display:inline-block;margin:0 12px}
+.prod img.dish{position:absolute;left:90px;width:900px;filter:drop-shadow(0 40px 40px rgba(0,0,0,.55))}
+.glow{position:absolute;left:140px;width:800px;height:800px;border-radius:50%;
+  background:radial-gradient(circle,var(--glow) 0%,transparent 65%)}
+.shadow{position:absolute;left:240px;width:600px;height:80px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.6),transparent 70%)}
+.pname{position:absolute;left:40px;right:40px;text-align:center;font-weight:900;font-size:96px;line-height:1.2;filter:drop-shadow(0 8px 18px rgba(0,0,0,.6))}
+.pdesc{position:absolute;left:60px;right:60px;text-align:center;font-weight:700;font-size:42px;color:#F7E6C4}
+.badge{position:absolute;width:330px;height:330px;display:flex;align-items:center;justify-content:center}
+.badge svg{position:absolute;inset:0}
+.badge .pt{position:relative;text-align:center;color:var(--ink);font-weight:900;line-height:1}
+.badge .pt b{display:block;font-size:92px;direction:ltr}
+.badge .pt i{display:block;font-style:normal;font-size:38px;margin-top:6px}
+.cta{position:absolute;left:0;right:0;text-align:center}
+.btn{display:inline-block;position:relative;overflow:hidden;font-weight:900;font-size:84px;color:var(--ink);padding:18px 90px;border-radius:80px;
+  background:linear-gradient(180deg,var(--hi),var(--accent));box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 60px var(--glow)}
+.btn .shine{position:absolute;top:0;bottom:0;width:120px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);transform:skewX(-20deg)}
+.info{display:inline-flex;align-items:center;gap:18px;margin-top:30px;font-weight:800;font-size:50px;color:#fff;background:rgba(0,0,0,.45);
+  border:2px solid var(--accent);border-radius:30px;padding:14px 40px;direction:ltr}
+.info b{font-family:'Noto Color Emoji';font-weight:400}
+#cap{left:50px;right:50px;top:1680px;height:170px;border-radius:34px;background:rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.12)}
+#capline{position:absolute;inset:0;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:2px 16px;padding:0 30px}
+#capline span{display:inline-block;font-weight:800;font-size:50px;line-height:1.35;color:rgba(255,255,255,.35)}
+#capline span.done{color:#fff}
+#capline span.now{color:var(--hi);text-shadow:0 0 20px var(--glow)}
+#flash{position:absolute;inset:0;background:#fff;pointer-events:none}
+</style></head><body>
+<canvas id="bg" width="1080" height="1920"></canvas>
+<div id="raybox" style="position:absolute;inset:0;overflow:hidden"><div id="rays"></div></div>
+<div id="logo" class="abs"><img id="logoimg"></div>
+<div id="stage" style="position:absolute;inset:0;overflow:hidden"></div>
+<div id="cap" class="abs"><div id="capline"></div></div>
+<div id="flash"></div>
+<script>
+let D=null;const C=document.getElementById('bg'),X=C.getContext('2d');
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), prog=(t,a,d)=>clamp((t-a)/d);
+const ease=x=>1-Math.pow(1-clamp(x),3), back=x=>{x=clamp(x);const c1=2.2,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
+const bounce=x=>{x=clamp(x);const n=7.5625,d=2.75;if(x<1/d)return n*x*x;if(x<2/d)return n*(x-=1.5/d)*x+.75;if(x<2.5/d)return n*(x-=2.25/d)*x+.9375;return n*(x-=2.625/d)*x+.984375};
+const PT=[];let sd=5;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+for(let i=0;i<45;i++)PT.push({x:rnd()*1080,y:rnd()*2100,r:3+rnd()*rnd()*24,v:20+rnd()*60,a:.06+rnd()*.22,p:rnd()*6.28});
+const star=(n=16,ri=.78)=>{let p=[];for(let i=0;i<n*2;i++){const a=Math.PI*i/n-Math.PI/2,r=i%2?ri:1;p.push(`${50+50*r*Math.cos(a)},${50+50*r*Math.sin(a)}`)}return p.join(' ')};
+window.setData=d=>{D=d;const b=d.brand,R=document.documentElement.style;
+  R.setProperty('--accent',b.accent);R.setProperty('--hi',b.hi);R.setProperty('--deep',b.deep);R.setProperty('--glow',b.glow);R.setProperty('--ink',b.ink);
+  document.getElementById('logoimg').src=b.logo||'';if(!b.logo)document.getElementById('logo').style.display='none';
+  // pre-build scenes
+  document.getElementById('stage').innerHTML=d.scenes.map((s,i)=>{
+    if(s.type==='hook') return `<div class="scene" id="s${i}">${s.lines.map((ln,j)=>`<div class="hookline" style="top:${s.top+j*s.lh}px;font-size:${s.size}px">${ln.map((w,k)=>`<span data-t="${w.t}" class="${w.em?'gold':''}" style="${w.em?'':'color:#fff'}">${w.w}</span>`).join('')}</div>`).join('')}</div>`;
+    if(s.type==='product') return `<div class="scene prod" id="s${i}"><div class="glow" style="top:380px"></div><div class="shadow" style="top:1150px"></div>
+      <img class="dish" src="${s.image}" style="top:${s.imgTop}px"><div class="badge" style="right:40px;top:300px"><svg viewBox="0 0 100 100"><polygon points="${star()}" fill="${b.accent}" stroke="${b.hi}" stroke-width="1.5"/></svg><div class="pt"><b>${s.price}</b><i>${s.currency}</i></div></div>
+      <div class="pname gold" style="top:1235px">${s.name}</div><div class="pdesc" style="top:1400px">${s.desc||''}</div></div>`;
+    if(s.type==='cta') return `<div class="scene" id="s${i}"><div class="cta" style="top:520px">${b.logo?`<img src="${b.logo}" style="width:700px" class="cl">`:''}
+      <div style="margin-top:40px"><div class="btn"><span class="shine"></span>${s.button}</div></div>
+      ${s.lines.map(l=>`<div><div class="info"><b>${l[0]}</b>${l[1]}</div></div>`).join('')}</div></div>`;
+  }).join('');
+};
+function bg(t,sc){
+  const b=D.brand;let g=X.createRadialGradient(540,860,60,540,960,1300);g.addColorStop(0,b.bg1);g.addColorStop(.6,b.bg2);g.addColorStop(1,'#000');
+  X.fillStyle=g;X.fillRect(0,0,1080,1920);
+  for(const p of PT){const y=((p.y-t*p.v)%2100+2100)%2100-90,x=p.x+Math.sin(t*.7+p.p)*30,a=p.a*(.6+.4*Math.sin(t*2+p.p));
+    const rg=X.createRadialGradient(x,y,0,x,y,p.r);rg.addColorStop(0,`rgba(${b.particle},${a})`);rg.addColorStop(1,`rgba(${b.particle},0)`);X.fillStyle=rg;X.beginPath();X.arc(x,y,p.r,0,7);X.fill()}
+}
+window.render=t=>{
+  const scs=D.scenes;let cur=scs.length-1;for(let i=0;i<scs.length;i++)if(t<scs[i].start+scs[i].dur){cur=i;break}
+  bg(t);document.getElementById('rays').style.transform=`rotate(${t*14}deg) scale(${1+.04*Math.sin(t*3)})`;
+  const L=document.getElementById('logo');L.style.opacity=scs[cur].type==='cta'?0:ease(prog(t,.2,.6));L.style.transform=`scale(${.8+.2*back(prog(t,.2,.7))})`;
+  scs.forEach((s,i)=>{const el=document.getElementById('s'+i),lt=t-s.start;
+    if(lt<-0.05||lt>s.dur+0.35){el.style.display='none';return}el.style.display='block';
+    const out=prog(lt,s.dur-.05,.35), inn=ease(prog(lt,0,.35));        // overlap transition: zoom-out + blur
+    el.style.opacity=Math.min(inn,1-out);el.style.transform=`scale(${(1+out*.35)*(.9+.1*inn)})`;el.style.filter=out>0?`blur(${out*14}px)`:'none';
+    if(s.type==='hook'){el.querySelectorAll('span').forEach(sp=>{const k=back(prog(t,+sp.dataset.t-.06,.38));
+      sp.style.opacity=clamp(prog(t,+sp.dataset.t-.06,.12));sp.style.transform=`scale(${k}) translateY(${(1-clamp(k))*60}px) rotate(${(1-clamp(k))*-8}deg)`});
+      el.style.transform+=` translateX(${Math.sin(lt*45)*6*(1-clamp((lt-s.shake)/.35))*(lt>s.shake?1:0)}px)`}
+    if(s.type==='product'){
+      const img=el.querySelector('img.dish'),drop=bounce(prog(lt,.05,.75));
+      img.style.transform=`translateY(${(1-drop)*-1300+Math.sin(lt*2.2)*10}px) rotate(${(1-drop)*-25+Math.sin(lt*1.6)*2}deg) scale(${1+lt*.018})`;
+      el.querySelector('.glow').style.transform=`scale(${.6+.4*ease(prog(lt,.5,.6))+.04*Math.sin(lt*4)})`;el.querySelector('.glow').style.opacity=ease(prog(lt,.5,.6));
+      const sh=el.querySelector('.shadow');sh.style.opacity=drop*.9;sh.style.transform=`scaleX(${.6+.4*drop})`;
+      const n=el.querySelector('.pname'),nk=back(prog(lt,.65,.55));n.style.opacity=clamp(prog(lt,.65,.25));n.style.transform=`translateX(${(1-clamp(nk))*-700}px) scale(${.8+.2*nk})`;
+      const d=el.querySelector('.pdesc');d.style.opacity=ease(prog(lt,1.0,.5));d.style.transform=`translateY(${(1-ease(prog(lt,1.0,.5)))*40}px)`;
+      const bd=el.querySelector('.badge'),bk=back(prog(t,s.priceAt,.55));bd.style.opacity=clamp(prog(t,s.priceAt,.15));
+      bd.style.transform=`scale(${bk*(1+.035*Math.sin(lt*7))}) rotate(${(1-clamp(bk))*-200+Math.sin(lt*2)*4}deg)`}
+    if(s.type==='cta'){const cl=el.querySelector('.cl');if(cl){const k=back(prog(lt,.1,.7));cl.style.opacity=clamp(prog(lt,.1,.3));cl.style.transform=`scale(${.6+.4*k})`}
+      const bt=el.querySelector('.btn'),k2=back(prog(lt,.5,.6));bt.style.opacity=clamp(prog(lt,.5,.2));bt.style.transform=`scale(${k2*(1+.05*Math.sin(lt*6))})`;
+      el.querySelector('.shine').style.left=`${((lt*1.1)%1.6)*900-200}px`;
+      el.querySelectorAll('.info').forEach((x,j)=>{const a=ease(prog(lt,.9+j*.3,.5));x.style.opacity=a;x.style.transform=`translateY(${(1-a)*50}px)`})}
+  });
+  const fl=document.getElementById('flash');let fa=0;scs.forEach(s=>{if(s.type!=='hook'){const d=t-s.start;if(d>=0&&d<.25)fa=Math.max(fa,.35*(1-d/.25))}});fl.style.opacity=fa;
+  // captions (hidden during hook: the words are already on screen)
+  const CL=document.getElementById('capline'),CP=document.getElementById('cap');let line=null;
+  if(scs[cur].type!=='hook')for(const l of D.caps)if(t>=l.start&&t<l.end){line=l;break}
+  CP.style.opacity=line?1:Math.max(0,+CP.style.opacity-.25||0);
+  if(line){const a=ease(prog(t,line.start,.2));CL.style.opacity=a;CL.style.transform=`translateY(${(1-a)*20}px)`;
+    CL.innerHTML=line.words.map(w=>{const c=t>=w.e?'done':(t>=w.t-.03?'now':'');return `<span class="${c}" style="transform:scale(${c==='now'?1.12:1})">${w.w}</span>`}).join('')}
+};
+</script></body></html>

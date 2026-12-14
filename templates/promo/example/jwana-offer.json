@@ -1,0 +1,61 @@
+{
+  "name": "jwana-offer",
+  "voice": "fahed",
+  "rate": "+6%",
+  "music": "upbeat",
+  "brand": {
+    "logo": "../../../projects/jwana/assets/logo.png",
+    "theme": "gold"
+  },
+  "scenes": [
+    {
+      "type": "hook",
+      "text": "جوعان؟|عندنا *الحل*!"
+    },
+    {
+      "type": "product",
+      "image": "shawarma.png",
+      "name": "وجبة شاورما",
+      "desc": "6 قطع • بطاطا • ثومية",
+      "price": "2.50",
+      "currency": "د.أ",
+      "say": "وجبة شاورما، ستّ قطع مع البطاطا، بدينارين ونص بس!",
+      "price_word": "بدينارين"
+    },
+    {
+      "type": "product",
+      "image": "zinger.png",
+      "name": "زنجر مع تيركي",
+      "desc": "زنجر • تيركي • صوص جوانا",
+      "price": "3.25",
+      "currency": "د.أ",
+      "say": "زنجر مع تيركي وصوص جوانا، بثلاثة دنانير وربع!",
+      "price_word": "بثلاثة"
+    },
+    {
+      "type": "product",
+      "image": "fajita.png",
+      "name": "صحن فاهيتا",
+      "desc": "دجاج مشوي • فلفل • بصل • فطر",
+      "price": "3.00",
+      "currency": "د.أ",
+      "say": "وصحن الفاهيتا المشوي، بثلاثة دنانير بس!",
+      "price_word": "بثلاثة"
+    },
+    {
+      "type": "cta",
+      "button": "اطلب الآن",
+      "say": "اطلب الآن من جوانا! جوانا عايش جوانا.",
+      "lines": [
+        [
+          "📞",
+          "06 534 9797"
+        ],
+        [
+          "📸",
+          "@jwana.restaurant"
+        ]
+      ]
+    }
+  ]
+}
