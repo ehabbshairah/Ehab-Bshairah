@@ -10,8 +10,8 @@ The user makes marketing and tutorial videos (Arabic). Reply in Arabic, Levantin
 
 ## Voice (narration)
 - Default voice: **Fahed (ar-KW-FahedNeural)** — the user's favourite. 32 Arabic Microsoft voices exist
-  (samples: voices/all-arabic-voices.mp3).
-- `arvoice "TEXT"` → Fahed. `arvoice VOICE "TEXT|file.txt" out.mp3 [rate] [pitch]` → also writes out.srt and out.txt.
+  (samples: voices/all-arabic-voices.mp3; list: voices/arabic_voices.txt, used offline by arvoice).
+- `arvoice "TEXT" [out.mp3]` → Fahed (any first argument that is not a voice name means Fahed). `arvoice VOICE "TEXT|file.txt" out.mp3 [rate] [pitch]` → also writes out.srt and out.txt.
 - Microsoft voices need the proxy: edge-tts `--proxy "$HTTPS_PROXY"` with `SSL_CERT_FILE=/root/.ccr/ca-bundle.crt`
   (arvoice does this). Allowed hosts: speech.platform.bing.com, translate.google.com.
 - For word timings (karaoke captions) use edge_tts.Communicate(..., boundary="WordBoundary", proxy=...) — see

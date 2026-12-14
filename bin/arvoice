@@ -1,12 +1,14 @@
 #!/bin/bash
-# arvoice "TEXT"                      -> Fahed, auto-diacritized, out.mp3 + out.srt
+# arvoice "TEXT" [OUT.mp3]            -> Fahed, auto-diacritized, OUT.mp3 + OUT.srt + OUT.txt
 # arvoice VOICE "TEXT|file.txt" OUT.mp3 [rate e.g. -5%] [pitch e.g. -2Hz]
 # Auto tashkeel is ON by default (dictionary: video-studio/voices/tashkeel_dict.txt). Disable: NOTASHKEEL=1 arvoice ...
 # The diacritized text that was spoken is saved next to the audio as OUT.txt
-if [ $# -eq 1 ]; then set -- fahed "$1"; fi
+# first argument is not a voice name (e.g. Arabic text or a .txt file) -> use Fahed
+if [ $# -eq 1 ] || [[ ! "$1" =~ ^[A-Za-z-]+$ ]] || [ -f "$1" ]; then set -- fahed "$@"; fi
 v="$1"; t="$2"; o="${3:-out.mp3}"; r="${4:-+0%}"; p="${5:-+0Hz}"
 if [[ "$v" != ar-* ]]; then
-  v=$(SSL_CERT_FILE=/root/.ccr/ca-bundle.crt edge-tts --proxy "$HTTPS_PROXY" --list-voices 2>/dev/null | awk '{print $1}' | grep -i "^ar-..-${v}Neural$" | head -1)
+  LIST="$(dirname "$(realpath "$0")")/../voices/arabic_voices.txt"
+  v=$(awk '{print $1}' "$LIST" 2>/dev/null | grep -i "^ar-..-${v}Neural$" | head -1)
   [ -z "$v" ] && { echo "voice not found"; exit 1; }
 fi
 [ -f "$t" ] && t="$(cat "$t")"
