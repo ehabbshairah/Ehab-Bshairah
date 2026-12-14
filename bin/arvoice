@@ -1,7 +1,7 @@
 #!/bin/bash
 # arvoice "TEXT" [OUT.mp3]            -> Fahed, auto-diacritized, OUT.mp3 + OUT.srt + OUT.txt
 # arvoice VOICE "TEXT|file.txt" OUT.mp3 [rate e.g. -5%] [pitch e.g. -2Hz]
-# Auto tashkeel is ON by default (dictionary: video-studio/voices/tashkeel_dict.txt). Disable: NOTASHKEEL=1 arvoice ...
+# Auto tashkeel is ON by default (dictionary: <repo>/voices/tashkeel_dict.txt). Disable: NOTASHKEEL=1 arvoice ...
 # The diacritized text that was spoken is saved next to the audio as OUT.txt
 # first argument is not a voice name (e.g. Arabic text or a .txt file) -> use Fahed
 if [ $# -eq 1 ] || [[ ! "$1" =~ ^[A-Za-z-]+$ ]] || [ -f "$1" ]; then set -- fahed "$@"; fi

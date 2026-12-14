@@ -3,7 +3,7 @@
 The user makes marketing and tutorial videos (Arabic). Reply in Arabic, Levantine dialect, short and clear.
 
 ## Setup at the start of a session
-- Run `bash video-studio/install.sh` if `arvoice` or `tashkeel` is missing (the environment setup script normally does it).
+- Run `bash ehab-bshairah/install.sh` if `arvoice` or `tashkeel` is missing (the environment setup script normally does it).
 - System tools come from the environment setup script: ffmpeg, blender, melt, synfig, inkscape, sox, fluidsynth,
   espeak-ng, manim, moviepy, remotion, Arabic fonts (Noto Naskh, Amiri, KACST).
 - Chromium + Playwright are preinstalled (`require('playwright')`).
