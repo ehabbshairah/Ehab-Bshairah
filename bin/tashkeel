@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""tashkeel: add Arabic diacritics (CATT model) keeping punctuation, numbers and non-Arabic words.
+Respects diacritics you already wrote, and a pronunciation dictionary (words or phrases).
+usage: tashkeel "نص"   |   tashkeel file.txt   |   echo نص | tashkeel"""
+import sys, os, re, warnings, io, contextlib
+warnings.filterwarnings('ignore')
+DIAC = re.compile('[ً-ْٰ]')
+ARW = re.compile('[ء-يٱـ][ء-يً-ْٰٱـ]*')
+DICT_PATH = os.environ.get('TASHKEEL_DICT', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'voices', 'tashkeel_dict.txt'))
+def plain(w): return DIAC.sub('', w).replace('ـ', '')
+def load_dict():
+    d = {}
+    if os.path.exists(DICT_PATH):
+        for ln in open(DICT_PATH, encoding='utf-8'):
+            ln = ln.strip()
+            if ln and not ln.startswith('#') and '=' in ln:
+                k, v = [x.strip() for x in ln.split('=', 1)]
+                d[tuple(plain(k).split())] = v.split()
+    return d
+_m = None
+def model():
+    global _m
+    if _m is None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            from catt_tashkeel import CATTEncoderOnly
+            _m = CATTEncoderOnly()
+    return _m
+def letters(w):   # [(letter, marks)]
+    out = []
+    for ch in w:
+        if DIAC.match(ch) and out: out[-1][1] += ch
+        elif not DIAC.match(ch): out.append([ch, ''])
+    return out
+def merge(user, auto):
+    """user wrote some marks: take the model's word only if it agrees with every mark the user wrote"""
+    U, A = letters(user), letters(auto)
+    if [l for l, _ in U] != [l for l, _ in A]: return user
+    res = []
+    for (l, um), (_, am) in zip(U, A):
+        if um and set(um) - set(am): res.append(l + um)       # disagree -> user's marks win on that letter
+        else: res.append(l + (am or um))
+    return ''.join(res)
+def do_sentence(s, D):
+    spans = [(m.start(), m.end(), m.group()) for m in ARW.finditer(s)]
+    if not spans: return s
+    words = [w for _, _, w in spans]
+    with contextlib.redirect_stdout(io.StringIO()):
+        res = model().do_tashkeel(' '.join(plain(w) for w in words), verbose=False).split()
+    if len(res) != len(words): res = words[:]
+    for i, w in enumerate(words):
+        if DIAC.search(w): res[i] = merge(w, res[i])
+    # dictionary: longest phrase first
+    keys = sorted(D, key=len, reverse=True); i = 0; P = [plain(w) for w in words]
+    while i < len(words):
+        for k in keys:
+            if tuple(P[i:i+len(k)]) == k:
+                res[i:i+len(k)] = D[k][:len(k)] if len(D[k]) == len(k) else res[i:i+len(k)]; i += len(k) - 1; break
+        i += 1
+    out, last = [], 0
+    for (a, b, _), r in zip(spans, res): out += [s[last:a], r]; last = b
+    return ''.join(out) + s[last:]
+def diacritize(text):
+    D = load_dict()
+    parts = re.split(r'([.!?؟\n]+)', text)        # sentences keep full context across commas & numbers
+    return ''.join(do_sentence(p, D) if i % 2 == 0 else p for i, p in enumerate(parts))
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    src = open(a[0], encoding='utf-8').read() if a and os.path.isfile(a[0]) else (' '.join(a) if a else sys.stdin.read())
+    print(diacritize(src).rstrip('\n'))

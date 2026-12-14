@@ -1,0 +1,10 @@
+# big temporary render files (rebuildable)
+projects/*/build/ov_*.mov
+projects/*/build/pcs/
+projects/*/build/prev/
+projects/*/build/phone.mp4
+projects/*/build/mix.wav
+projects/*/build/music_raw.wav
+projects/*/build/log_*.txt
+projects/*/build/ovlist.txt
+__pycache__/
