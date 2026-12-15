@@ -204,6 +204,14 @@ def process(text, explain=False):
                     for j in range(len(k)): res[i + j] = lex[k]['spoken'][j]; src[i + j] = 'lexicon ' + (lex[k]['dialect'] or '')
                     i += len(k) - 1; break
             i += 1
+        for i, w in enumerate(words):                           # lexicon word + clitic: و/ف (a), ب/ل (i), وب/ول ...
+            if res[i] is not None or DIAC.search(w): continue
+            for pre, spoken_pre in (('وب', 'وَبِ'), ('ول', 'وَلِ'), ('فب', 'فَبِ'), ('و', 'وَ'), ('ف', 'فَ'), ('ب', 'بِ'), ('ل', 'لِ')):
+                rest = P[i][len(pre):]
+                if P[i].startswith(pre) and (rest,) in lex and len(lex[(rest,)]['spoken']) == 1 and len(rest) > 1:
+                    sp = lex[(rest,)]['spoken'][0]
+                    if pre[-1] == 'ل' and rest.startswith('ال'): continue        # لل handled by the model
+                    res[i], src[i] = spoken_pre + sp, 'lexicon+clitic'; break
         for i, w in enumerate(words):
             if res[i] is not None: continue
             if DIAC.search(w):                                  # the writer's own marks are kept as written

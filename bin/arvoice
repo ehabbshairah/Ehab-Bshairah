@@ -1,7 +1,8 @@
 #!/bin/bash
 # arvoice "TEXT" [OUT.mp3]            -> Fahed, auto-diacritized, OUT.mp3 + OUT.srt + OUT.txt
 # arvoice VOICE "TEXT|file.txt" OUT.mp3 [rate e.g. -5%] [pitch e.g. -2Hz]
-# Auto tashkeel is ON by default (dictionary: <repo>/voices/tashkeel_dict.txt). Disable: NOTASHKEEL=1 arvoice ...
+# Text is prepared by the nutq pronunciation engine (lexicon: <repo>/nutq/lexicon.tsv; fix words with nutq-fix).
+# Falls back to tashkeel if nutq is not installed. Disable all: NOTASHKEEL=1 arvoice ...
 # The diacritized text that was spoken is saved next to the audio as OUT.txt
 # first argument is not a voice name (e.g. Arabic text or a .txt file) -> use Fahed
 if [ $# -eq 1 ] || [[ ! "$1" =~ ^[A-Za-z-]+$ ]] || [ -f "$1" ]; then set -- fahed "$@"; fi
@@ -12,7 +13,7 @@ if [[ "$v" != ar-* ]]; then
   [ -z "$v" ] && { echo "voice not found"; exit 1; }
 fi
 [ -f "$t" ] && t="$(cat "$t")"
-[ -z "$NOTASHKEEL" ] && t="$(tashkeel "$t")"
+if [ -z "$NOTASHKEEL" ]; then t2="$(nutq "$t" 2>/dev/null)"; [ -n "$t2" ] && t="$t2" || t="$(tashkeel "$t")"; fi
 printf '%s\n' "$t" > "${o%.*}.txt"
 SSL_CERT_FILE=/root/.ccr/ca-bundle.crt edge-tts --proxy "$HTTPS_PROXY" --voice "$v" --text "$t" \
   --rate="$r" --pitch="$p" --write-media "$o" --write-subtitles "${o%.*}.srt" >/dev/null && echo "$v -> $o" && echo "$t"

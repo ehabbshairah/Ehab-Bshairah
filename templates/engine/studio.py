@@ -24,6 +24,11 @@ def voice_id(name):
 
 
 def tashkeel(text):
+    """prepare text for the voice: nutq engine (lexicon + checked diacritics), fallback: plain CATT tashkeel"""
+    try:
+        out = subprocess.run(['nutq', text], capture_output=True, text=True, check=True).stdout.strip()
+        if out: return out
+    except Exception: pass
     return subprocess.run(['tashkeel', text], capture_output=True, text=True, check=True).stdout.strip()
 
 

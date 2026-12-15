@@ -18,6 +18,15 @@ The user makes marketing and tutorial videos (Arabic). Reply in Arabic, Levantin
   projects/jwana/build/tts.py.
 
 ## Pronunciation / tashkeel
+- **nutq** (nutq/, see nutq/README.md) is the pronunciation engine used by arvoice and studio.say(): normalizes numbers/prices,
+  applies nutq/lexicon.tsv (user corrections + Jordanian words + brands/food), diacritizes with CATT, checks each word with
+  CAMeL Tools (calima-msa + BERT MSA) and sends doubtful words bare, strips case endings. Venv /opt/camel, models: nutq/models.sh.
+- User reports a mispronounced word → `nutq-fix WORD "spoken form" "sentence" [jo|msa|food|brand]` and commit nutq/lexicon.tsv.
+  (voices/tashkeel_dict.txt is only the fallback when nutq is missing.)
+- Measure, don't guess: nutq/bench.py (text) and nutq/listen.py --ab (real audio → phoneme recognizer). Result 2026-12-15:
+  nutq PER 0.363 vs old CATT 0.421 (hand-diacritized reference 0.372).
+- edge-tts accepts NO custom SSML. Dialect (Jordanian) text is read poorly by Fahed whatever the diacritics; ar-JO-TaimNeural is
+  slightly better on dialect. Prefer light MSA in scripts, or ask the user.
 - `tashkeel "نص"` adds diacritics with the CATT encoder-only model (best tested; Mishkal was much worse).
   It keeps punctuation, numbers, the user's own diacritics, and applies voices/tashkeel_dict.txt.
 - arvoice runs tashkeel automatically (disable with NOTASHKEEL=1).
@@ -83,7 +92,8 @@ The container is temporary. Commit and push finished work (scripts, dictionary, 
 - Start new chats with environment "ehab-bshairah" + this repo. The setup script had not yet been proven in a fresh
   session at handoff: if tools are missing, run install.sh and check `which arvoice tashkeel removebg transcribe ffmpeg blender`.
 - First use downloads models on demand: Whisper large-v3-turbo (~1.6 GB), rembg isnet (~180 MB), tashkeel ONNX.
-- Delivered: Jwana menu guide (83 s), Jwana promo reel (28 s), promo + captions templates, all in this repo.
+- Delivered: Jwana menu guide (83 s), Jwana promo reel (28 s), story reel (50 s, re-voiced with nutq), promo + story + captions
+  templates, nutq pronunciation engine, all in this repo.
 - Open items:
   - The user hasn't confirmed how Fahed says «جوانا» (dictionary: جْوانا). Ask if unsure.
   - checkvoice flags «المناقيش» / «الشاورما» — Whisper artifacts, not proven mispronunciations.
