@@ -1,0 +1,3 @@
+#!/bin/bash
+# nutq-fix WORD "correct spoken form" ["sentence"] [dialect] ["how it was said wrong"]  — saves a pronunciation fix
+exec /opt/camel/bin/python3 -W ignore "$(dirname "$(readlink -f "$0")")/../nutq/fix.py" "$@" 2>/dev/null

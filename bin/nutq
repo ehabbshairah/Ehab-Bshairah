@@ -1,0 +1,3 @@
+#!/bin/bash
+# nutq "نص" -> text prepared for the voice (see nutq/nutq.py). --explain shows why each word got its form.
+exec /opt/camel/bin/python3 -W ignore "$(dirname "$(readlink -f "$0")")/../nutq/nutq.py" "$@" 2>/dev/null

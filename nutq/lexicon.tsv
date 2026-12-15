@@ -1,0 +1,100 @@
+# قاموس النطق — nutq lexicon. Columns (TAB separated):
+# word	spoken (diacritized, exactly as it must be said)	dialect (msa|jo|brand|food|foreign)	meaning / context	common error	note
+# Phrases are allowed (same number of words on both sides). Longest phrase wins. Add corrections with: nutq-fix
+جوانا	جْوانا	brand	اسم المطعم		not confirmed by the user yet
+مطعم جوانا	مَطْعَم جْوانا	brand	اسم المطعم
+منيو	مِنْيو	foreign	menu
+المنيو	المِنْيو	foreign	menu
+للمنيو	لِلْمِنْيو	foreign	menu
+إنستغرام	إِنْسْتَغْرام	foreign	Instagram	إنْسْتِغْرَام
+انستغرام	إِنْسْتَغْرام	foreign	Instagram
+فيسبوك	فيسْبوك	foreign	Facebook
+جوجل	غوغِل	foreign	Google	جَوْجَل
+تيك توك	تيك توك	foreign	TikTok
+واتساب	واتْساب	foreign	WhatsApp
+الشاورما	الشّاوِرْما	food		الشاورنه (Whisper)
+شاورما	شاوِرْما	food
+البيتزا	البيتْزا	food
+بيتزا	بيتْزا	food		بَيْتُزَا
+السناكات	السْناكات	food
+زنجر	زِنْجَر	food	zinger	زَنْجَر
+الزنجر	الزِّنْجَر	food	zinger	الزَّنْجَر
+وجبة	وَجْبِة	food	meal	وَجُبَّة
+وجبات	وَجَبات	food	meals
+البطاطا	البَطاطا	food	potatoes	الْبِطَاطَا
+بطاطا	بَطاطا	food	potatoes
+الصوص	الصّوص	food	sauce
+صوص	صوص	food	sauce
+فاهيتا	فاهيتا	food	fajita
+المطبقات	المُطَبَّقات	food	mutabbaq	الْمُطْبَّقَات
+مطبقات	مُطَبَّقات	food	mutabbaq
+مطبق	مُطَبَّق	food	mutabbaq
+إيطالي	إيطالي	food	Italian (dish name)
+الإيطالي	الإيطالي	food	Italian (dish name)
+ثومية	ثومِيِّة	food	garlic sauce
+مناقيش	مَناقيش	food		المنقيش (Whisper)
+المناقيش	المَناقيش	food		المنقيش (Whisper)
+زعتر	زَعْتَر	food
+فلافل	فَلافِل	food
+حمص	حُمُّص	food	hummus	حِمْص (the city)
+كنافة	كْنافِة	food
+عمان	عَمّان	msa	Amman (city)	عُمان (Oman) — say عُمان only for the country
+إربد	إِرْبِد	msa	Irbid	إرْبَد
+الزرقاء	الزَّرْقاء	msa	Zarqa
+العقبة	العَقَبَة	msa	Aqaba
+شو	شو	jo	what
+بدك	بِدَّك	jo	you want	بِدَكٍ
+بدي	بِدّي	jo	I want	بِدِي
+بدنا	بِدْنا	jo	we want
+هلق	هَلَّق	jo	now	هَلَقٌ
+هلأ	هَلَّأ	jo	now
+هسا	هَسّا	jo	now (Jordanian)
+هسه	هَسّا	jo	now (Jordanian)
+كتير	كْتير	jo	very / a lot
+منيح	مْنيح	jo	good
+زاكي	زاكي	jo	tasty
+طيب	طَيِّب	jo	tasty / ok
+برا	بَرّا	jo	outside	بُرَا
+جوا	جُوّا	jo	inside	جَوَا
+عنا	عِنّا	jo	at our place	عَنَّا
+عندك	عِنْدَك	jo	you have
+وين	وَيْن	jo	where
+ليش	لَيْش	jo	why
+كيف	كيف	jo	how
+هيك	هيك	jo	like this
+هاد	هاد	jo	this
+هاي	هاي	jo	this (f)
+هدول	هَدول	jo	these
+تعال	تَعال	jo	come	تُعَالَ
+يلا	يَلّا	jo	let's go
+اليوم	اليوم	jo	today
+بكرة	بُكْرا	jo	tomorrow
+امبارح	مْبارِح	jo	yesterday
+الليلة	الليلِة	jo	tonight
+سخنة	سُخْنِة	jo	hot (f)
+طازة	طازَة	jo	fresh
+زي	زَيّ	jo	like
+مش	مِش	jo	not
+كمان	كَمان	jo	also
+لازم	لازِم	jo	must
+شوي	شْوَي	jo	a little
+تاكل	تاكُل	jo	you eat	تَاكِلِ
+نوكل	نوكُل	jo	we eat	نُوَكِّلْ
+ناكل	ناكُل	jo	we eat
+بتسيل	بِتْسيل	jo	it melts / flows
+بتفتح	بْتِفْتَح	jo	you open	بِتَفَتُّحِ
+بتسبقك	بْتِسْبْقَك	jo	it gets there before you	بِتَسَبُّقِكَ
+طالعة	طالْعَة	jo	coming out
+راجع	راجِع	jo	coming back
+تعبان	تَعْبان	jo	tired	تُعْبَانِ
+جوعان	جوعان	jo	hungry
+الشغل	الشُّغُل	jo	work
+الفرن	الفُرِن	jo	the oven
+مقرمشة	مْقَرْمْشَة	jo	crispy	مُقَرْمِشَةٌ
+طرية	طَرِيِّة	jo	soft
+وحدة	وْحَدِة	jo	one (f)
+اطلب	اُطْلُب	msa	order (imperative)
+صفر	صِفِر	jo	zero (digit)	صَفَر
+اثنين	اثْنين	jo	two
+ثلاثة	ثَلاثَة	msa	three
+ثمانية	ثَمانْيِة	jo	eight

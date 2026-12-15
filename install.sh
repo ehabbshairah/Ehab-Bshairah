@@ -21,4 +21,6 @@ find "$HERE/bin" -maxdepth 1 -type f -exec chmod +x {} +
 for f in "$HERE/bin/"*; do if [ -f "$f" ]; then ln -sf "$f" "/usr/local/bin/$(basename "$f")"; fi; done
 # diacritization model (from GitHub releases)
 tashkeel "مرحبا" >/dev/null 2>&1 || echo "note: tashkeel model download failed; it will retry on first use"
+# Arabic pronunciation engine (CAMeL Tools + CATT + phoneme checker), ~2 GB
+bash "$HERE/nutq/models.sh" || echo "note: nutq models failed to download; arvoice falls back to tashkeel"
 echo "video-studio tools installed"
