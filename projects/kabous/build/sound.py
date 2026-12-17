@@ -48,12 +48,15 @@ def env(n, a=0.005, r=None):
 
 
 def lowpass(x, fc):
+    from scipy.signal import lfilter
     a = np.exp(-2 * np.pi * fc / SR)
-    y = np.empty_like(x); acc = 0.0
-    # vectorised one-pole via lfilter-like recurrence (scipy-free)
-    from itertools import accumulate
-    y = np.fromiter(accumulate(x, lambda p, v: a * p + (1 - a) * v), float, len(x))
-    return y
+    return lfilter([1 - a], [1, -a], x)
+
+
+def smooth(x, sec):
+    k = max(1, int(sec * SR)); c = np.concatenate([[0], np.cumsum(x)])
+    i = np.clip(np.arange(len(x)) - k // 2, 0, len(x)); j = np.clip(i + k, 0, len(x))
+    return (c[j] - c[i]) / k
 
 
 def noise(sec):
@@ -84,7 +87,7 @@ def whoosh(sec=0.8, up=True):
 
 def splat():
     n = noise(0.35); t = np.arange(len(n)) / SR
-    return lowpass(n, 1800) * np.exp(-t / 0.06) * 1.4 + thud(90, 0.3, 0.05) * 0.6
+    return lowpass(n, 1800) * np.exp(-t / 0.06) * 1.4 + thud(90, 0.35, 0.05) * 0.6
 
 
 def pop():                     # rubber gun shot, muffled
@@ -151,7 +154,7 @@ t = np.arange(N) / SR
 inten = np.zeros(N)
 for s in D['scenes']:
     i, j = int(s['t'] * SR), int(s['e'] * SR); inten[i:j] = INT[s['id']]
-k = int(1.5 * SR); inten = np.convolve(inten, np.ones(k) / k, 'same')
+inten = smooth(inten, 1.5)
 drone = sum(a * np.sin(2 * np.pi * f * t + 0.3 * np.sin(2 * np.pi * lf * t)) for f, a, lf in [(55, 1, .05), (55.6, .8, .07), (82.4, .45, .03), (116.5, .25, .11), (164.8, .12, .09)])
 wind = lowpass(rng.standard_normal(N), 350); wind = wind / np.abs(wind).max()
 wsw = 0.5 + 0.5 * np.sin(2 * np.pi * 0.08 * t) * np.sin(2 * np.pi * 0.033 * t)
@@ -251,7 +254,7 @@ for l in D['lines']:
     put(voice, l['t'], v, 1.0)
 
 # duck score/effects under the voice
-venv = np.abs(voice); k = int(0.25 * SR); venv = np.convolve(venv, np.ones(k) / k, 'same')
+venv = np.abs(voice); venv = smooth(venv, 0.25)
 duck = 1 - 0.55 * np.clip(venv / 0.05, 0, 1)
 bed = (mus * 0.7 + fx * 0.55) * duck
 out = voice * 1.0 + bed
