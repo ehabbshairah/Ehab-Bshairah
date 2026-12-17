@@ -1,0 +1,36 @@
+{
+ "total": 24.5,
+ "fps": 30,
+ "w": 896,
+ "h": 1195,
+ "base": "build/base.png",
+ "logo": "../assets/logo-hd.png",
+ "pieces": {
+  "front": {
+   "src": "build/piece_front.png",
+   "box": [
+    175.0,
+    722.0,
+    243.0,
+    237.0
+   ],
+   "c": [
+    285,
+    848
+   ]
+  },
+  "i": {
+   "src": "build/piece_i.png",
+   "box": [
+    526.0,
+    534.0,
+    223.0,
+    239.0
+   ],
+   "c": [
+    633,
+    637
+   ]
+  }
+ }
+}

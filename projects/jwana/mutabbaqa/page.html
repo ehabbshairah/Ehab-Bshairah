@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../fonts/fonts.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:clip;background:#000;font-family:'Cairo',sans-serif}
+#wrap{position:absolute;inset:0;overflow:hidden;perspective:1500px;perspective-origin:50% 55%}
+#cv{position:absolute;left:-190px;top:-260px;width:1460px;height:2440px;transform-origin:50% 55%}
+#vig{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse 80% 62% at 50% 48%,transparent 50%,rgba(0,0,0,.6) 100%),
+             linear-gradient(180deg,rgba(0,0,0,.55) 0%,transparent 18%,transparent 70%,rgba(0,0,0,.75) 100%)}
+.gold{background:linear-gradient(180deg,#FFF1C9 0%,#F4B740 55%,#B8701A 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  padding:.05em 0 .35em;margin-bottom:-.35em}
+#title{position:absolute;left:0;right:0;top:170px;text-align:center}
+#title .sub{font-family:'Reem Kufi';font-size:40px;letter-spacing:8px;color:#F4B740}
+#title .line{height:3px;width:0;margin:16px auto 6px;background:linear-gradient(90deg,transparent,#F4B740,transparent)}
+#title .name{font-family:'Reem Kufi';font-weight:700;font-size:150px;line-height:1.2;filter:drop-shadow(0 8px 24px rgba(0,0,0,.85))}
+.tag{position:absolute;left:0;right:0;text-align:center;font-weight:800;font-size:66px;color:#fff;text-shadow:0 6px 26px rgba(0,0,0,.95)}
+.tag span{display:inline-block;margin:0 8px}
+#end{position:absolute;left:0;right:0;top:520px;text-align:center}
+#end img{width:760px;filter:drop-shadow(0 10px 40px rgba(244,183,64,.35))}
+#end .slogan{font-family:'Reem Kufi';font-weight:700;font-size:96px;margin-top:20px;word-spacing:.3em}
+.info{display:inline-flex;align-items:center;gap:18px;margin-top:30px;font-weight:800;font-size:52px;color:#fff;background:rgba(0,0,0,.5);
+  border:2px solid #F4B740;border-radius:30px;padding:12px 44px;direction:ltr}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+</style></head><body>
+<div id="wrap"><canvas id="cv" width="1460" height="2440"></canvas></div>
+<div id="vig"></div>
+<div id="title"><div class="sub">جوانا تقدّم</div><div class="line"></div><div class="name gold">المطبقة</div></div>
+<div class="tag" id="tag1" style="top:1500px"></div>
+<div class="tag" id="tag2" style="top:1500px"></div>
+<div class="tag" id="tag3" style="top:1430px"></div>
+<div id="end"><img id="logo"><div class="slogan gold">جوانا عايش جوانا</div>
+  <div><div class="info">📞 06 534 9797</div></div><div><div class="info">@jwana.restaurant</div></div></div>
+<div id="flash"></div>
+<script>
+const C=document.getElementById('cv'),X=C.getContext('2d'),CW=1460,CH=2440,OX=190,OY=260; // canvas offset vs screen
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),prog=(t,a,d)=>clamp((t-a)/d);
+const ease=x=>1-Math.pow(1-clamp(x),3),inout=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const sine=x=>.5-.5*Math.cos(Math.PI*clamp(x));
+const back=x=>{x=clamp(x);const c1=1.5,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
+const hash=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)};
+const lerp=(a,b,k)=>a+(b-a)*k;
+let D,IM={};
+const load=src=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(i);i.src=src});
+
+// ---------- camera keys: t, cx, cy (photo px), s (screen px per photo px), r (deg), tilt (deg, drone pitch) ----------
+const CAM=[
+  [0.0, 465,730, 1.5,-9,22],
+  [3.0, 470,740, 1.72, 0, 0],
+  [3.6, 470,740, 1.72, 0, 0],
+  [5.2, 690,560, 2.55, 3, 0],
+  [6.6, 300,820, 2.55,-2, 0],   // fly over the dish, end at the front piece
+  [7.0, 345,800, 2.95, 0, 0],   // knife
+  [9.2, 345,805, 3.05, 0, 0],
+  [11.6,300,840, 2.45,-3, 0],   // piece pulled
+  [12.6,600,665, 2.85, 0, 0],   // to the far end
+  [14.4,605,665, 2.95, 0, 0],
+  [17.0,660,650, 2.45, 3, 0],
+  [18.6,470,740, 1.70, 6, 0],   // drone pull back
+  [21.0,470,730, 1.62,12,10],
+  [25.0,470,720, 1.55,16,14],
+];
+function cam(t){
+  let i=0;while(i<CAM.length-2&&t>CAM[i+1][0])i++;
+  const a=CAM[i],b=CAM[i+1],k=inout(prog(t,a[0],b[0]-a[0]));
+  return {cx:lerp(a[1],b[1],k),cy:lerp(a[2],b[2],k),s:lerp(a[3],b[3],k),r:lerp(a[4],b[4],k),tilt:lerp(a[5],b[5],k)};
+}
+
+// ---------- cuts & pieces (photo px) ----------
+const CUTS={
+  front:{a:[300,727],b:[412,885],t0:7.3,t1:8.5,lift:[9.0,11.0],pull:46},
+  i:    {a:[539,568],b:[640,772],t0:12.9,t1:14.0,lift:[14.4,16.6],pull:46},
+};
+function nrm(v){const l=Math.hypot(v[0],v[1]);return [v[0]/l,v[1]/l]}
+function pieceXf(k,t){
+  const c=CUTS[k],L=ease(prog(t,c.lift[0],c.lift[1]-c.lift[0])),settle=Math.sin(prog(t,c.lift[0],2.4)*Math.PI)*.0;
+  const bob=L*Math.sin((t-c.lift[1])*2.1+(k==='i'?1.3:0))*2.2*prog(t,c.lift[1]-.4,1);
+  return {dx:c.n[0]*c.pull*L, dy:c.n[1]*c.pull*L-30*L+bob, sc:1+.1*L, rot:(k==='i'?3:-4)*L*Math.PI/180, L};
+}
+function apply(xf,P,p){ // move point p with piece transform around piece centre
+  const x=p[0]-P.c[0],y=p[1]-P.c[1],co=Math.cos(xf.rot),si=Math.sin(xf.rot);
+  return [P.c[0]+xf.dx+(x*co-y*si)*xf.sc, P.c[1]+xf.dy+(x*si+y*co)*xf.sc];
+}
+let D0={};
+
+// ---------- cheese strings ----------
+function strand(p0,p1,w,sag,alpha,lat){
+  const dx=p1[0]-p0[0],dy=p1[1]-p0[1],l=Math.hypot(dx,dy)||1;
+  const mx=(p0[0]+p1[0])/2-dy/l*lat,my=(p0[1]+p1[1])/2+dx/l*lat+sag;
+  const path=(o)=>{X.beginPath();X.moveTo(p0[0]+o,p0[1]);X.quadraticCurveTo(mx+o,my,p1[0]+o,p1[1])};
+  X.globalAlpha=alpha*.55;path(0);X.strokeStyle='#9c7a3c';X.lineWidth=w+1.6;X.stroke();
+  X.globalAlpha=alpha;path(0);X.strokeStyle='#f2e0ae';X.lineWidth=w;X.stroke();
+  X.globalAlpha=alpha*.85;path(-w*.22);X.strokeStyle='#fffbea';X.lineWidth=Math.max(.6,w*.3);X.stroke();
+  X.globalAlpha=1;
+}
+function strings(k,t){
+  const c=CUTS[k],P=D0[k],xf=pieceXf(k,t);if(xf.L<=0)return;
+  const N=18,seed=k==='i'?50:0;X.lineCap='round';
+  // melted sheet that tears early
+  const sh=1-prog(xf.L,.05,.35);if(sh>0){const q=[.15,.85].map(u=>[lerp(c.a[0],c.b[0],u),lerp(c.a[1],c.b[1],u)]);
+    const m0=apply(xf,P,[q[0][0]+c.n[0]*6,q[0][1]+c.n[1]*6]),m1=apply(xf,P,[q[1][0]+c.n[0]*6,q[1][1]+c.n[1]*6]);
+    X.save();X.globalAlpha=.7*sh;X.fillStyle='#f1dea9';X.filter='blur(1.5px)';X.beginPath();X.moveTo(q[0][0],q[0][1]);X.lineTo(q[1][0],q[1][1]);
+    X.quadraticCurveTo((q[1][0]+m1[0])/2,(q[1][1]+m1[1])/2+8,m1[0],m1[1]);X.lineTo(m0[0],m0[1]);X.quadraticCurveTo((q[0][0]+m0[0])/2,(q[0][1]+m0[1])/2+8,q[0][0],q[0][1]);X.fill();X.restore()}
+  for(let j=0;j<N;j++){
+    const u=.06+.88*(j+hash(j*3+seed))/N;
+    const ins=(hash(j*5.1+seed)-.3)*10;
+    const base=[lerp(c.a[0],c.b[0],u)-c.n[0]*(4+ins),lerp(c.a[1],c.b[1],u)-c.n[1]*(4+ins)];
+    const u2=clamp(u+(hash(j*2.7+seed)-.5)*.22);
+    const on=[lerp(c.a[0],c.b[0],u2)+c.n[0]*6,lerp(c.a[1],c.b[1],u2)+c.n[1]*6];
+    const m=apply(xf,P,on),len=Math.hypot(m[0]-base[0],m[1]-base[1]);
+    const thick=hash(j*1.7+seed)>.72, mul=k==='front'?1.7:1, maxL=(thick?90+hash(j)*30:45+hash(j*7.3+seed)*65)*mul;
+    const w0=thick?4.5+hash(j*9.1)*3:1.2+hash(j*1.3+seed)*2.4;
+    const f=len/maxL; if(f>=1||len<6)continue;
+    const w=w0*(1-.75*f), alpha=Math.min(1,(1-f)*2.2)*Math.min(1,xf.L*5);
+    strand(base,m,w,len*(.1+.3*f*hash(j*4.4+seed))+(thick?6:0),alpha*(thick?1:.8),(hash(j*6.6+seed)-.5)*len*.35);
+  }
+  // soft cheese at both attachment lines
+  X.save();X.globalAlpha=.55*Math.min(1,xf.L*4);X.strokeStyle='#efdcaa';X.lineWidth=5;X.filter='blur(2px)';
+  const A2=apply(xf,P,[c.a[0]+c.n[0]*6,c.a[1]+c.n[1]*6]),B2=apply(xf,P,[c.b[0]+c.n[0]*6,c.b[1]+c.n[1]*6]);
+  X.beginPath();X.moveTo(A2[0],A2[1]);X.lineTo(B2[0],B2[1]);X.stroke();X.restore();
+}
+
+// ---------- knife ----------
+function knife(k,t){
+  const c=CUTS[k];const a=prog(t,c.t0-.5,.5)*(1-prog(t,c.t1,.45));if(a<=0)return;
+  const u=inout(prog(t,c.t0,c.t1-c.t0));
+  // tip travels along the cut from a to b, starting a bit before a
+  const L=Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1]);
+  const along=-30+u*(L+50)+(1-a)*-120;
+  const tip=[c.a[0]+c.d[0]*along,c.a[1]+c.d[1]*along];
+  const ang=Math.atan2(c.d[1],c.d[0])+Math.PI+Math.sin(t*9)*.025; // blade points forward, handle trails behind
+  // glint on the cut already made
+  if(u>0){X.save();const g=X.createLinearGradient(c.a[0],c.a[1],tip[0],tip[1]);g.addColorStop(0,'rgba(255,240,200,0)');g.addColorStop(1,`rgba(255,250,230,${.9*a})`);
+    X.strokeStyle=g;X.lineWidth=2.2;X.shadowColor='rgba(255,220,150,.9)';X.shadowBlur=10;X.beginPath();X.moveTo(c.a[0],c.a[1]);
+    const e=Math.min(along,L);X.lineTo(c.a[0]+c.d[0]*e,c.a[1]+c.d[1]*e);X.stroke();X.restore()}
+  X.save();X.globalAlpha=a;X.translate(tip[0],tip[1]);X.rotate(ang);
+  // shadow on the food
+  X.save();X.translate(10,16);X.fillStyle='rgba(0,0,0,.35)';X.filter='blur(6px)';X.beginPath();X.moveTo(0,0);X.lineTo(150,-4);X.lineTo(150,34);X.lineTo(10,22);X.closePath();X.fill();X.restore();
+  // blade (local x from tip back to handle)
+  const bg=X.createLinearGradient(0,-6,0,34);bg.addColorStop(0,'#ffffff');bg.addColorStop(.25,'#d9dde2');bg.addColorStop(.6,'#8d949c');bg.addColorStop(1,'#cfd4da');
+  X.fillStyle=bg;X.beginPath();X.moveTo(0,0);X.quadraticCurveTo(30,-6,150,-6);X.lineTo(150,32);X.quadraticCurveTo(50,30,0,0);X.closePath();X.fill();
+  X.strokeStyle='rgba(40,45,50,.6)';X.lineWidth=1;X.stroke();
+  // moving specular on the blade
+  const sx=((t*1.3)%1)*170-10;const sg=X.createLinearGradient(sx-25,0,sx+25,0);sg.addColorStop(0,'rgba(255,255,255,0)');sg.addColorStop(.5,'rgba(255,255,255,.85)');sg.addColorStop(1,'rgba(255,255,255,0)');
+  X.fillStyle=sg;X.beginPath();X.moveTo(0,0);X.quadraticCurveTo(30,-6,150,-6);X.lineTo(150,6);X.quadraticCurveTo(60,8,0,0);X.fill();
+  // bolster + handle
+  X.fillStyle='#b9bec4';X.fillRect(150,-8,9,42);
+  const hg=X.createLinearGradient(0,-8,0,24);hg.addColorStop(0,'#4a2c18');hg.addColorStop(.5,'#2a170b');hg.addColorStop(1,'#120904');
+  X.fillStyle=hg;X.beginPath();X.roundRect(158,-4,115,34,12);X.fill();
+  X.fillStyle='#c9ced4';[182,215,248].forEach(x=>{X.beginPath();X.arc(x,13,3.2,0,7);X.fill()});
+  X.restore();
+}
+
+// ---------- steam ----------
+function steam(t,pts,alpha,sc){
+  X.save();X.globalCompositeOperation='screen';
+  pts.forEach((pt,j)=>{for(let k=0;k<26;k++){
+    const life=3+hash(k+j*31)*1.6,ph=(t+hash(k*7+j)*life*3)/life,age=ph%1,seed=Math.floor(ph)+k*13+j*101;
+    const y=pt[1]-age*(160+hash(seed)*120);
+    const x=pt[0]+(hash(seed+3)-.5)*50+Math.sin(age*4+hash(seed+1)*6.3)*(8+26*age);
+    const r=(8+age*45*(.6+hash(seed+4)*.8));
+    const a=Math.pow(Math.sin(Math.PI*Math.min(1,age*1.1)),1.3)*.28*alpha;if(a<.003)continue;
+    X.save();X.translate(x,y);X.scale(.6,1.5);const g=X.createRadialGradient(0,0,0,0,0,r);
+    g.addColorStop(0,`rgba(255,248,238,${a})`);g.addColorStop(1,'rgba(255,248,238,0)');X.fillStyle=g;X.beginPath();X.arc(0,0,r,0,7);X.fill();X.restore()}});
+  X.restore();
+}
+
+window.setData=async d=>{D=d;
+  const [base,blur,pf,pi]=await Promise.all([load(d.base),load(d.base),load(d.pieces.front.src),load(d.pieces.i.src)]);
+  IM={base,front:pf,i:pi};
+  for(const k of ['front','i']){const b=d.pieces[k].box;D0[k]={box:b,c:d.pieces[k].c}}
+  for(const k in CUTS){const c=CUTS[k],dd=nrm([c.b[0]-c.a[0],c.b[1]-c.a[1]]);c.d=dd;let n=[dd[1],-dd[0]];const P=D0[k];
+    if(n[0]*(P.c[0]-(c.a[0]+c.b[0])/2)+n[1]*(P.c[1]-(c.a[1]+c.b[1])/2)<0)n=[-n[0],-n[1]];c.n=n}
+  document.getElementById('logo').src=d.logo;
+  // blurred backdrop for any area the photo does not cover
+  const bc=document.createElement('canvas');bc.width=CW;bc.height=CH;const bx=bc.getContext('2d');
+  const s=Math.max(CW/d.w,CH/d.h)*1.05;bx.filter='blur(30px) brightness(.45)';bx.drawImage(base,(CW-d.w*s)/2,(CH-d.h*s)/2,d.w*s,d.h*s);IM.bg=bc;
+  await document.fonts.ready;
+};
+
+function drawPiece(k,t){
+  const P=D0[k],xf=pieceXf(k,t),b=P.box;
+  X.save();X.translate(P.c[0]+xf.dx,P.c[1]+xf.dy);X.rotate(xf.rot);X.scale(xf.sc,xf.sc);
+  X.drawImage(IM[k],b[0]-P.c[0],b[1]-P.c[1],b[2],b[3]);X.restore();
+}
+function drawShadow(k,t){
+  const P=D0[k],xf=pieceXf(k,t),b=P.box;if(xf.L<=0)return;
+  X.save();X.globalAlpha=.75*Math.min(1,xf.L*1.6);X.filter=`blur(${4+10*xf.L}px) brightness(0)`;
+  X.translate(P.c[0]+xf.dx*.65+6*xf.L,P.c[1]+xf.dy*.65+26*xf.L);X.rotate(xf.rot*.6);
+  X.drawImage(IM[k],b[0]-P.c[0],b[1]-P.c[1],b[2],b[3]);X.restore();
+}
+
+window.render=t=>{
+  const c=cam(t);
+  X.setTransform(1,0,0,1,0,0);X.filter='none';X.globalAlpha=1;X.drawImage(IM.bg,0,0);
+  // drone pitch on the whole canvas
+  C.style.transform=`rotateX(${c.tilt}deg) scale(${1+c.tilt/140})`;
+  X.translate(CW/2,CH/2+40);X.rotate(c.r*Math.PI/180);X.scale(c.s,c.s);X.translate(-c.cx,-c.cy);
+  const blurPx=Math.max(0,(1-prog(t,0,2.6))*7);
+  if(blurPx>0)X.filter=`blur(${blurPx}px)`;
+  X.drawImage(IM.base,0,0,D.w,D.h);
+  ['front','i'].forEach(k=>drawShadow(k,t));X.filter=blurPx>0?`blur(${blurPx}px)`:'none';
+  ['front','i'].forEach(k=>{strings(k,t);drawPiece(k,t)});
+  X.filter='none';
+  knife('front',t);knife('i',t);
+  steam(t,[[330,600],[470,560],[600,520],[420,700]],.9*(1-prog(t,6.6,.6))+.9*prog(t,17,1),c.s);
+  steam(t,[[350,800],[600,650]],.8*prog(t,9.4,1)*(1-prog(t,17.5,1)),c.s);
+  // golden light sweep across the frame
+  X.setTransform(1,0,0,1,0,0);
+  [[2.2,1],[17.6,1]].forEach(([t0])=>{const p=prog(t,t0,1.4);if(p<=0||p>=1)return;
+    const x=-400+p*(CW+800);const g=X.createLinearGradient(x-260,0,x+260,0);g.addColorStop(0,'rgba(255,200,120,0)');g.addColorStop(.5,'rgba(255,215,150,.22)');g.addColorStop(1,'rgba(255,200,120,0)');
+    X.save();X.globalCompositeOperation='screen';X.fillStyle=g;X.translate(0,0);X.fillRect(0,0,CW,CH);X.restore()});
+  // --- overlays ---
+  const T=document.getElementById('title'),tk=ease(prog(t,1.2,1)),to=1-prog(t,5.0,.6);
+  T.style.opacity=Math.min(tk,to);T.querySelector('.line').style.width=`${ease(prog(t,1.4,1))*560}px`;
+  const nm=T.querySelector('.name');nm.style.letterSpacing=`${(1-tk)*20}px`;nm.style.filter=`drop-shadow(0 8px 24px rgba(0,0,0,.85)) blur(${(1-tk)*10}px)`;
+  tag('tag1','قرمشة من برّا…',9.6,12.2,t);
+  tag('tag2','وجبنة بتمطّ من جوّا',15.0,17.8,t);
+  tag('tag3','مطبقة جوانا… مليانة لآخر لقمة',18.4,21.2,t);
+  const E=document.getElementById('end'),ek=prog(t,21.4,.5);E.style.opacity=ek;
+  E.querySelector('img').style.transform=`scale(${.8+.2*back(prog(t,21.4,1))})`;
+  E.querySelectorAll('.info').forEach((x,j)=>{const a=ease(prog(t,22.4+j*.3,.5));x.style.opacity=a;x.style.transform=`translateY(${(1-a)*40}px)`});
+  const sl=E.querySelector('.slogan'),sk=ease(prog(t,21.9,.8));sl.style.opacity=sk;sl.style.letterSpacing=`${(1-sk)*14}px`;
+  // dim the dish behind the outro
+  document.getElementById('wrap').style.filter=`brightness(${1-.6*ek}) blur(${ek*8}px)`;
+  document.getElementById('flash').style.opacity=.0;
+};
+const TAGS={};
+function tag(id,text,t0,t1,t){const el=document.getElementById(id);
+  if(!TAGS[id]){el.innerHTML=text.split(' ').map(w=>`<span>${w}</span>`).join('');TAGS[id]=1}
+  const out=1-prog(t,t1-.4,.4);
+  el.querySelectorAll('span').forEach((s,j)=>{const k=ease(prog(t,t0+j*.18,.5));s.style.opacity=k*out;s.style.filter=`blur(${(1-k)*12}px)`;s.style.transform=`translateY(${(1-k)*30}px)`});
+  el.style.display=(t<t0-.1||t>t1)?'none':'block';
+}
+</script></body></html>
