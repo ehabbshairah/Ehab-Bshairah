@@ -12,3 +12,5 @@ __pycache__/
 *_work/
 *_capwork/
 templates/engine/sfx/
+projects/kabous/build/film.mp4*
+projects/kabous/build/sheets/

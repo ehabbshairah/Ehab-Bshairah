@@ -1,0 +1,691 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../fonts/fonts.css">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}
+#f{position:absolute;top:0;left:0;opacity:.01;font-size:20px}</style></head>
+<body><canvas id="c" width="1080" height="1920"></canvas>
+<div id="f"><span style="font-family:Cairo;font-weight:900">الكابوس</span><span style="font-family:Cairo;font-weight:700">الكابوس</span><span style="font-family:'Reem Kufi';font-weight:700">الكابوس</span></div>
+<script>
+// ===== "الكابوس" — silhouette horror short. render(t) draws one frame. =====
+const C = document.getElementById('c'), W = 1080, H = 1920, GY = 1400; let X = C.getContext('2d');
+const LAY = document.createElement('canvas'); LAY.width = W; LAY.height = H; const LX = LAY.getContext('2d');
+let D, SC = [], LN = [], CH = [];
+const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
+const ease = k => (k = cl(k), k * k * (3 - 2 * k)), seg = (t, a, b) => cl((t - a) / (b - a));
+const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const INK = '#050507';
+
+// ---------- data / timing ----------
+let SCN = {};
+window.setData = d => {
+  D = d; SC = d.scenes; LN = d.lines; SC.forEach(s => SCN[s.id] = s);
+  CH = [];
+  LN.forEach((l, li) => {           // caption chunks: <=5 words, <=30 chars, break on pauses / punctuation
+    let cur = [];
+    l.words.forEach((w, i) => {
+      cur.push(w);
+      const nx = l.words[i + 1], len = cur.map(x => x.d || x.w).join(' ').length;
+      const punct = /[،,.!؟?:…]$/.test(w.d || '');
+      if (!nx || cur.length >= 5 || len > 24 || (punct && cur.length >= 2) || (nx.t - w.e > 0.32 && cur.length >= 2)) { CH.push({ li, w: cur }); cur = []; }
+    });
+  });
+  CH.forEach(c => c.t = c.w[0].t - 0.05);
+  CH.forEach((c, i) => { c.e = (CH[i + 1] && CH[i + 1].li === c.li) ? CH[i + 1].t - 0.05 : LN[c.li].e + 0.35; });
+  init();
+};
+// time (global) of the first word in scene `id` containing `sub` (nth match)
+function wt(id, sub, nth = 0) {
+  const s = SCN[id];
+  for (const l of LN) { if (l.t < s.t || l.t > s.e) continue; for (const w of l.words) if (w.w.includes(sub) && nth-- === 0) return w.t - s.t; }
+  console.error('word not found', id, sub); return 0;
+}
+const WT = {};   // cached word times per scene (local seconds)
+function T(id, sub, nth = 0) { const k = id + sub + nth; return WT[k] ?? (WT[k] = wt(id, sub, nth)); }
+
+// ---------- figures ----------
+// angles from straight down, + = towards facing direction
+function pt(p, a, L, d) { return [p[0] + Math.sin(a) * L * d, p[1] + Math.cos(a) * L]; }
+function line(a, b, w, c) { X.strokeStyle = c; X.lineWidth = w; X.beginPath(); X.moveTo(a[0], a[1]); X.lineTo(b[0], b[1]); X.stroke(); }
+function poly(pts, c) { X.fillStyle = c; X.beginPath(); pts.forEach((p, i) => i ? X.lineTo(p[0], p[1]) : X.moveTo(p[0], p[1])); X.closePath(); X.fill(); }
+function circ(x, y, r, c) { X.fillStyle = c; X.beginPath(); X.arc(x, y, r, 0, 7); X.fill(); }
+function glow(x, y, r, c, a = 1) { const g = X.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); X.globalAlpha *= a; X.fillStyle = g; X.fillRect(x - r, y - r, 2 * r, 2 * r); X.globalAlpha /= a; }
+
+const POSE = {
+  stand: (b = 0) => ({ lean: 0.03, bob: b, arms: [[-0.08, 0.15], [0.1, 0.18]], legs: [[-0.05, 0.03], [0.07, 0.03]] }),
+  walk: p => { const s = Math.sin(p), c = Math.cos(p); return { lean: 0.06, bob: -Math.abs(c) * 0.012,
+    arms: [[0.35 * s, 0.35], [-0.35 * s, 0.35]], legs: [[-0.42 * s, 0.1 + 0.6 * Math.max(0, -c)], [0.42 * s, 0.1 + 0.6 * Math.max(0, c)]] }; },
+  run: p => { const s = Math.sin(p), c = Math.cos(p); return { lean: 0.3, bob: -Math.abs(s) * 0.03,
+    arms: [[0.9 * s, 1.5], [-0.9 * s, 1.5]], legs: [[-0.85 * s, 0.25 + 1.4 * Math.max(0, -c)], [0.85 * s, 0.25 + 1.4 * Math.max(0, c)]] }; },
+  pant: t => ({ lean: 0.38 + 0.03 * Math.sin(t * 9), bob: 0.03 + 0.006 * Math.sin(t * 9), arms: [[0.15, 0.3], [0.3, 0.2]], legs: [[-0.1, 0.25], [0.15, 0.25]] }),
+  frozen: r => ({ lean: (r() - 0.4) * 0.3, arms: [[(r() - 0.5) * 1.6, r() * 1.2], [(r() - 0.3) * 1.8, r() * 1.4]], legs: [[-(r() * 0.4), r() * 0.4], [r() * 0.45, r() * 0.3]], tilt: (r() - 0.5) * 0.4 }),
+  aim: (k = 1) => ({ lean: 0.02, arms: [[0.3 * k, 1.2 * k], [lerp(0.1, 1.57, k), 0]], legs: [[-0.18, 0.05], [0.2, 0.05]] }),
+  sit: () => ({ lean: -0.05, arms: [[0.5, 0.9], [0.7, 0.6]], legs: [[1.5, 1.45], [1.45, 1.5]], bob: 0.2 }),
+  crouch: () => ({ lean: 0.9, bob: 0.17, arms: [[1.1, 0.4], [1.4, 0.2]], legs: [[0.9, 2.0], [1.3, 2.2]] }),
+  wall: () => ({ lean: -0.04, arms: [[-0.15, 0.1], [-0.05, 0.2]], legs: [[-0.04, 0.02], [0.03, 0.02]], tilt: 0.25 }),
+};
+function mix(a, b, k) {
+  const m = x => x || 0, o = { lean: lerp(m(a.lean), m(b.lean), k), bob: lerp(m(a.bob), m(b.bob), k), tilt: lerp(m(a.tilt), m(b.tilt), k), arms: [], legs: [] };
+  for (const key of ['arms', 'legs']) for (let i = 0; i < 2; i++) o[key][i] = [lerp(a[key][i][0], b[key][i][0], k), lerp(a[key][i][1], b[key][i][1], k)];
+  return o;
+}
+// x,y = feet on ground; h = height in px; o: dir, color, rim, dress, scarf, hair, eyes, splat, rot, gun, item, mask, snowcap, face
+function person(x, y, h, P, o = {}) {
+  if (o.rim) {   // draw on a layer, then add the rim glow around the whole silhouette
+    const M = X, m = X.getTransform(), ga = X.globalAlpha;
+    LX.setTransform(1, 0, 0, 1, 0, 0); LX.clearRect(0, 0, W, H); LX.setTransform(m); LX.globalAlpha = 1;
+    X = LX; const r = person(x, y, h, P, { ...o, rim: null }); X = M;
+    X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = ga; X.shadowColor = o.rim; X.shadowBlur = Math.max(6, h * 0.06 * Math.hypot(m.a, m.b)); X.drawImage(LAY, 0, 0); X.restore();
+    return r;
+  }
+  const d = o.dir || 1, col = o.color || INK, lean = P.lean || 0;
+  X.save(); X.lineCap = 'round'; X.lineJoin = 'round';
+  if (o.rot) { X.translate(x, y); X.rotate(o.rot * d); X.translate(-x, -y); }
+  if (o.rim) { X.shadowColor = o.rim; X.shadowBlur = h * 0.05; }
+  const hip = [x, y - h * 0.48 + (P.bob || 0) * h];
+  const sh = [hip[0] + Math.sin(lean) * h * 0.31 * d, hip[1] - Math.cos(lean) * h * 0.31];
+  const tilt = lean + (P.tilt || 0);
+  const head = [sh[0] + Math.sin(tilt) * h * 0.11 * d, sh[1] - Math.cos(tilt) * h * 0.11];
+  const legs = P.legs.map(([th, kn]) => { const k = pt(hip, th, h * 0.245, d); return [k, pt(k, th - kn, h * 0.235, d)]; });
+  const arms = P.arms.map(([ua, fa]) => { const e = pt(sh, ua + lean * 0.3, h * 0.17, d); return [e, pt(e, ua + lean * 0.3 + fa, h * 0.16, d)]; });
+  const back = o.backColor || col;
+  // back limbs
+  line(hip, legs[0][0], h * 0.075, back); line(legs[0][0], legs[0][1], h * 0.062, back); line(legs[0][1], [legs[0][1][0] + h * 0.05 * d, legs[0][1][1]], h * 0.04, back);
+  line(sh, arms[0][0], h * 0.052, back); line(arms[0][0], arms[0][1], h * 0.045, back);
+  // torso
+  line(hip, sh, h * 0.13, col);
+  line([hip[0], hip[1]], [lerp(hip[0], sh[0], 0.15), lerp(hip[1], sh[1], 0.15)], h * 0.14, col);
+  if (o.dress) poly([[lerp(hip[0], sh[0], 0.35) - h * 0.06, lerp(hip[1], sh[1], 0.35)], [lerp(hip[0], sh[0], 0.35) + h * 0.06, lerp(hip[1], sh[1], 0.35)], [hip[0] + h * 0.16, y - h * (o.dress === 'long' ? 0.04 : 0.2)], [hip[0] - h * 0.16, y - h * (o.dress === 'long' ? 0.04 : 0.2)]], col);
+  // neck + head
+  line(sh, head, h * 0.05, col);
+  const hr = h * 0.068;
+  circ(head[0], head[1], hr, o.mask || col);
+  if (o.scarf) { circ(head[0] - 0.1 * hr * d, head[1] - 0.1 * hr, hr * 1.25, col); poly([[head[0] - hr * 1.2, head[1]], [head[0] + hr * 1.2, head[1]], [sh[0] + h * 0.1, sh[1] + h * 0.1], [sh[0] - h * 0.1, sh[1] + h * 0.1]], col); }
+  if (o.hair) { X.save(); X.translate(head[0], head[1]); X.rotate(tilt * d); poly([[-hr * 1.05, -hr * 0.3], [hr * 1.1 * 1, -hr * 0.6], [hr * 1.25, hr * 2.6], [hr * 0.2, hr * 3.0], [-hr * 0.9, hr * 2.4]], col); X.restore(); }
+  if (o.cap) { X.fillStyle = col; X.beginPath(); X.ellipse(head[0] + hr * 0.5 * d, head[1] - hr * 0.55, hr * 1.25, hr * 0.32, 0, 0, 7); X.fill(); }
+  X.shadowBlur = 0;
+  if (o.eyes) { glow(head[0] + hr * 0.55 * d, head[1] - hr * 0.1, hr * 0.9, o.eyes, o.eyeA ?? 1); circ(head[0] + hr * 0.55 * d, head[1] - hr * 0.1, hr * 0.13, '#fff'); }
+  if (o.maskEyes) { X.fillStyle = o.maskEyes; X.fillRect(head[0] + (d > 0 ? hr * 0.15 : -hr * 0.95), head[1] - hr * 0.25, hr * 0.8, hr * 0.18); }
+  if (o.snowcap) { X.fillStyle = 'rgba(235,242,255,.9)'; X.beginPath(); X.ellipse(head[0], head[1] - hr * 0.75, hr * 0.9, hr * 0.38, 0, Math.PI, 0); X.fill(); X.beginPath(); X.ellipse(sh[0], sh[1] - h * 0.03, h * 0.09, h * 0.02, lean * d, Math.PI, 0); X.fill(); }
+  if (o.rim) { X.shadowColor = o.rim; X.shadowBlur = h * 0.05; }
+  // front limbs
+  line(hip, legs[1][0], h * 0.078, col); line(legs[1][0], legs[1][1], h * 0.064, col); line(legs[1][1], [legs[1][1][0] + h * 0.055 * d, legs[1][1][1]], h * 0.042, col);
+  line(sh, arms[1][0], h * 0.054, col); line(arms[1][0], arms[1][1], h * 0.047, col);
+  X.shadowBlur = 0;
+  const hand = arms[1][1];
+  if (o.gun) { const a = P.arms[1][0] + P.arms[1][1] + lean * 0.3; X.save(); X.translate(hand[0], hand[1]); X.scale(d, 1); X.rotate(-a + Math.PI / 2); X.fillStyle = '#000'; X.fillRect(-h * 0.01, -h * 0.018, h * (o.gun === 'rifle' ? 0.42 : 0.11), h * 0.03); X.fillRect(0, 0, h * 0.025, h * 0.05); X.restore(); }
+  if (o.item === 'cup') { X.fillStyle = '#9fb3c8'; X.fillRect(hand[0] - h * 0.018, hand[1] - h * 0.05, h * 0.036, h * 0.05); }
+  if (o.item === 'pillow') { pillow(hand[0] + h * 0.02 * d, hand[1] - h * 0.02, h * 0.2); }
+  if (o.splat) splatOn(head[0] - hr * 0.3 * d, head[1] - hr * 0.5, hr * 0.9 * o.splat, 7);
+  X.restore();
+  return { head, hand, sh, hip, hr };
+}
+function pillow(x, y, s) { X.save(); X.shadowColor = 'rgba(255,255,255,.6)'; X.shadowBlur = s * 0.4; X.fillStyle = '#e9e6df'; X.beginPath(); X.ellipse(x, y, s * 0.5, s * 0.3, -0.1, 0, 7); X.fill(); X.restore(); }
+function splatOn(x, y, r, seed) {
+  const R = rng(seed); X.fillStyle = '#c4101a';
+  X.beginPath(); for (let i = 0; i <= 16; i++) { const a = i / 16 * 6.283, rr = r * (0.6 + R() * 0.6); X.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } X.fill();
+  for (let i = 0; i < 6; i++) { const a = R() * 6.28, dd = r * (1.1 + R() * 0.9); circ(x + Math.cos(a) * dd, y + Math.sin(a) * dd, r * (0.1 + R() * 0.18), '#c4101a'); }
+}
+function pool(x, y, r, seed) { const R = rng(seed); X.fillStyle = '#7d0a10'; X.beginPath(); for (let i = 0; i <= 20; i++) { const a = i / 20 * 6.283, rr = r * (0.75 + R() * 0.35); X.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.28); } X.fill(); }
+
+// ---------- animals ----------
+function legL(p, a, L, w, c) { const e = [p[0] + Math.sin(a) * L, p[1] + Math.cos(a) * L]; line(p, e, w, c); return e; }
+function dog(x, y, s, p, d = 1, o = {}) {
+  X.save(); X.translate(x, y); X.scale(d, 1); X.lineCap = 'round'; const c = INK;
+  const g = Math.sin(p), by = -s * 0.62 + Math.abs(Math.cos(p)) * s * 0.04;
+  for (const [lx, ph, ba] of [[-0.32, 0.5, 1], [0.3, 0, 1], [-0.26, 0.9, 0], [0.36, 0.4, 0]]) {
+    const a = Math.sin(p + ph * 3) * 0.7, k = [lx * s + Math.sin(a) * s * 0.28, by + s * 0.1 + Math.cos(a) * s * 0.28];
+    line([lx * s, by + s * 0.1], k, s * 0.09, c); line(k, [k[0] + Math.sin(a * 0.4 - 0.3) * s * 0.26, k[1] + s * 0.24], s * 0.07, c);
+  }
+  X.fillStyle = c; X.beginPath(); X.ellipse(0, by, s * 0.48, s * 0.17, -0.05 * g, 0, 7); X.fill();
+  line([s * 0.35, by - s * 0.05], [s * 0.52, by - s * 0.28], s * 0.18, c);
+  X.beginPath(); X.ellipse(s * 0.6, by - s * 0.33, s * 0.16, s * 0.11, 0.2, 0, 7); X.fill();
+  X.beginPath(); X.ellipse(s * 0.77, by - s * 0.27, s * 0.12, s * 0.06, 0.3, 0, 7); X.fill();
+  poly([[s * 0.5, by - s * 0.4], [s * 0.53, by - s * 0.62], [s * 0.62, by - s * 0.42]], c);
+  if (o.cat) poly([[s * 0.62, by - s * 0.42], [s * 0.66, by - s * 0.62], [s * 0.72, by - s * 0.38]], c);
+  X.strokeStyle = c; X.lineWidth = s * 0.06; X.beginPath(); X.moveTo(-s * 0.45, by - s * 0.05);
+  X.quadraticCurveTo(-s * 0.7, by - s * (o.cat ? 0.6 : 0.3) + g * s * 0.1, -s * (o.cat ? 0.6 : 0.78), by - s * (o.cat ? 0.75 : 0.35)); X.stroke();
+  glow(s * 0.66, by - s * 0.36, s * 0.16, 'rgba(255,30,20,.9)'); circ(s * 0.66, by - s * 0.36, s * 0.025, '#ffb0a0');
+  X.restore();
+}
+function donkey(x, y, s, p, d = 1, o = {}) {
+  X.save(); X.translate(x, y); X.scale(d, 1); X.lineCap = 'round'; const c = INK;
+  const run = o.run ? 1 : 0, by = -s * 0.78 + (run ? Math.abs(Math.cos(p)) * s * 0.05 : 0);
+  for (const [lx, ph] of [[-0.42, 0], [0.38, 0.6], [-0.32, 1.7], [0.46, 2.3]]) {
+    const a = run ? Math.sin(p + ph * 2) * 0.6 : 0.02 * Math.sin(ph), k = [lx * s + Math.sin(a) * s * 0.3, by + s * 0.15 + Math.cos(a) * s * 0.3];
+    line([lx * s, by + s * 0.1], k, s * 0.085, c); const f = [k[0] + Math.sin(a * 0.5 - 0.2 * run) * s * 0.33, k[1] + s * 0.33]; line(k, f, s * 0.06, c); line(f, [f[0] + s * 0.04, f[1]], s * 0.08, c);
+  }
+  X.fillStyle = c; X.beginPath(); X.ellipse(0, by, s * 0.6, s * 0.26, 0, 0, 7); X.fill();
+  const lower = o.stare || 0, nb = [s * 0.45, by - s * 0.1], hd = [s * 0.82, by - s * (0.55 - 0.25 * lower)];
+  X.lineWidth = s * 0.28; X.strokeStyle = c; X.beginPath(); X.moveTo(nb[0], nb[1]); X.lineTo(hd[0] - s * 0.05, hd[1]); X.stroke();
+  X.save(); X.translate(hd[0], hd[1]); X.rotate(0.9 - 0.5 * lower);
+  X.beginPath(); X.ellipse(s * 0.12, 0, s * 0.27, s * 0.12, 0, 0, 7); X.fill();
+  X.beginPath(); X.ellipse(s * 0.33, s * 0.02, s * 0.1, s * 0.11, 0, 0, 7); X.fill();
+  X.restore();
+  for (const [ea, ex] of [[-0.35, -0.02], [-0.05, 0.06]]) { X.save(); X.translate(hd[0] + ex * s, hd[1] - s * 0.08); X.rotate(ea + (o.earT || 0)); X.beginPath(); X.ellipse(0, -s * 0.2, s * 0.06, s * 0.22, 0, 0, 7); X.fill(); X.restore(); }
+  X.lineWidth = s * 0.05; X.beginPath(); X.moveTo(-s * 0.58, by - s * 0.08); X.quadraticCurveTo(-s * 0.72, by + s * 0.1, -s * 0.7 + Math.sin(p) * s * 0.05 * run, by + s * 0.35); X.stroke();
+  const ey = [hd[0] + s * 0.04, hd[1] + s * 0.02];
+  glow(ey[0], ey[1], s * (0.18 + 0.12 * (o.eyeA || 0)), 'rgba(255,25,15,.95)'); circ(ey[0], ey[1], s * 0.03, '#ffd0c0');
+  X.restore();
+}
+
+// ---------- environment ----------
+let CITY = [], NOISE, FROZ = [], SNOW = [];
+function init() {
+  const R = rng(11);
+  for (const layer of [0, 1, 2]) {
+    let x = -200; const arr = [];
+    while (x < 3400) { const w = 90 + R() * 200, h = (layer === 0 ? 500 : layer === 1 ? 360 : 230) + R() * (layer === 0 ? 500 : 380); const win = []; for (let i = 0; i < 18; i++) if (R() < 0.3) win.push([R(), R(), R()]); arr.push({ x, w, h, win, roof: R() }); x += w + (layer === 2 ? 0 : R() * 40); }
+    CITY.push(arr);
+  }
+  NOISE = document.createElement('canvas'); NOISE.width = NOISE.height = 256; const n = NOISE.getContext('2d'), im = n.createImageData(256, 256);
+  for (let i = 0; i < im.data.length; i += 4) { const v = R() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; } n.putImageData(im, 0, 0);
+  for (let i = 0; i < 700; i++) SNOW.push([R() * 1300 - 110, R() * 2100, 0.4 + R() * 1.2, R() * 6.28]);
+  const RF = rng(5); for (let i = 0; i < 14; i++) FROZ.push({ pose: POSE.frozen(RF), x: i * 260 + RF() * 120, z: 0.75 + RF() * 0.45, dir: RF() < 0.5 ? -1 : 1, cap: RF() < 0.4 });
+}
+function sky(top, bottom, y1 = GY) { const g = X.createLinearGradient(0, 0, 0, y1); g.addColorStop(0, top); g.addColorStop(1, bottom); X.fillStyle = g; X.fillRect(-200, -200, W + 400, y1 + 200); }
+function city(px, cols, wins = 'rgba(255,190,110,') {
+  [2, 1, 0].forEach((L, li) => {
+    const par = [0.25, 0.5, 0.8][L], col = cols[L]; X.fillStyle = col;
+    for (const b of CITY[L]) {
+      let bx = ((b.x - px * par) % 3400 + 3400) % 3400 - 300; if (bx > W + 100 || bx + b.w < -200) continue;
+      const top = GY - b.h; X.fillStyle = col; X.fillRect(bx, top, b.w, b.h + 2);
+      if (b.roof > 0.7) X.fillRect(bx + b.w * 0.3, top - 40, 8, 40);
+      if (L > 0 && wins) for (const [a, c, f] of b.win) { X.fillStyle = wins + (0.25 + 0.4 * f) * (L === 2 ? 0.5 : 1) + ')'; X.fillRect(bx + 12 + a * (b.w - 40), top + 30 + c * (b.h - 80), 16, 22); }
+    }
+  });
+}
+function ground(c = '#030304', y = GY) { X.fillStyle = c; X.fillRect(-200, y, W + 400, H - y + 200); }
+function fog(t, col = '200,210,225', a = 0.18, y0 = 900, y1 = 1450) {
+  for (let i = 0; i < 7; i++) { const x = ((hash(i) * 1600 + t * (12 + i * 5)) % 1700) - 300, y = lerp(y0, y1, hash(i + 9)), r = 300 + hash(i + 3) * 300;
+    const g = X.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); X.fillStyle = g; X.fillRect(x - r, y - r, 2 * r, 2 * r); }
+}
+function snow(t, n = 400, spd = 140, a = 0.9, wind = 30) {
+  X.fillStyle = `rgba(240,246,255,${a})`;
+  for (let i = 0; i < n; i++) { const [x0, y0, z, ph] = SNOW[i]; const y = ((y0 + t * spd * z) % 2100) - 90, x = x0 + Math.sin(t * 0.8 + ph) * 25 + t * wind * z % 1300;
+    X.beginPath(); X.arc(((x % 1300) + 1300) % 1300 - 110, y, 1.6 + z * 2.6, 0, 7); X.fill(); }
+}
+function moon(x, y, r, c = '#e8ecf2') { glow(x, y, r * 4, 'rgba(200,215,235,.35)'); circ(x, y, r, c); }
+function door(x, y, w, h, open = 0, light = 'rgba(255,200,130,', frame = '#111') {
+  X.fillStyle = frame; X.fillRect(x - 10, y - h - 10, w + 20, h + 10);
+  X.fillStyle = light + (0.15 + 0.85 * open) + ')'; X.fillRect(x, y - h, w * open, h);
+  X.fillStyle = '#0b0b0d'; X.fillRect(x + w * open, y - h, w * (1 - open), h);
+}
+function wallBrick(c1, c2, y0 = 0, y1 = GY, x0 = -100, x1 = W + 100) { X.fillStyle = c1; X.fillRect(x0, y0, x1 - x0, y1 - y0); X.fillStyle = c2; for (let y = y0; y < y1; y += 46) for (let x = x0 + ((y / 46) % 2) * 50; x < x1; x += 100) X.fillRect(x, y, 96, 42); }
+function lamp(x, y, t, a = 1, col = '255,200,130') { const fl = 0.75 + 0.25 * (hash(Math.floor(t * 14)) > 0.12 ? 1 : 0.2); glow(x, y, 520, `rgba(${col},${0.4 * fl * a})`); circ(x, y, 16, `rgba(${col},${fl})`); }
+function rubber(x, y, r = 14) { const g = X.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r); g.addColorStop(0, '#ff6a6a'); g.addColorStop(1, '#8a0008'); X.fillStyle = g; X.beginPath(); X.arc(x, y, r, 0, 7); X.fill(); }
+function burst(x, y, k, r, seed) { if (k <= 0 || k >= 1) return; const R = rng(seed); for (let i = 0; i < 22; i++) { const a = R() * 6.28, sp = (0.4 + R()) * r * ease(k * 1.4); circ(x + Math.cos(a) * sp, y + Math.sin(a) * sp + k * k * r * 0.6, (1 - k) * (4 + R() * 9), '#d4121c'); } }
+function txt(s, x, y, size, col, weight = 900, fam = 'Cairo', align = 'center') { X.font = `${weight} ${size}px ${fam}`; X.textAlign = align; X.textBaseline = 'middle'; X.direction = 'rtl'; X.fillStyle = col; X.fillText(s, x, y); }
+
+// stylized close-up face (burnt man). o: burn, closed, look, seed
+function face(cx, cy, s, t, o = {}) {
+  X.save(); X.translate(cx, cy); X.lineCap = 'round';
+  X.fillStyle = '#070606'; X.beginPath(); X.moveTo(-s * 0.35, s * 0.7); X.lineTo(-s * 0.4, s * 1.4); X.quadraticCurveTo(-s * 1.6, s * 1.5, -s * 1.9, s * 2.6); X.lineTo(s * 1.9, s * 2.6); X.quadraticCurveTo(s * 1.6, s * 1.5, s * 0.4, s * 1.4); X.lineTo(s * 0.35, s * 0.7); X.fill();
+  X.fillStyle = '#3b2a22'; for (const e of [-1, 1]) { X.beginPath(); X.ellipse(e * s * 0.72, s * 0.08, s * 0.09, s * 0.19, 0, 0, 7); X.fill(); }
+  const shape = () => { X.beginPath(); X.moveTo(-s * 0.7, -s * 0.35); X.bezierCurveTo(-s * 0.74, s * 0.45, -s * 0.42, s * 1.0, 0, s * 1.04); X.bezierCurveTo(s * 0.42, s * 1.0, s * 0.74, s * 0.45, s * 0.7, -s * 0.35); X.bezierCurveTo(s * 0.62, -s * 0.98, -s * 0.62, -s * 0.98, -s * 0.7, -s * 0.35); };
+  X.fillStyle = '#8c7060'; shape(); X.fill();
+  X.save(); shape(); X.clip();
+  const R = rng(o.seed || 3);
+  // soft modelling: sockets, cheek bones, nose shadow
+  for (const e of [-0.3, 0.3]) glow(e * s, -s * 0.02, s * 0.26, 'rgba(40,20,15,.55)');
+  glow(-s * 0.45, s * 0.35, s * 0.35, 'rgba(190,150,125,.35)'); glow(s * 0.12, s * 0.22, s * 0.2, 'rgba(40,20,15,.5)');
+  if (o.burn) {
+    for (let i = 0; i < 46; i++) { // burns clustered on the left cheek / forehead
+      const bx = -s * 0.25 + (R() - 0.6) * s * 0.8, by = (R() - 0.45) * s * 1.4, r = s * (0.05 + R() * 0.13);
+      X.fillStyle = `rgba(${90 + R() * 70 | 0},${20 + R() * 25 | 0},${15 + R() * 15 | 0},${0.35 + R() * 0.4})`;
+      X.beginPath(); for (let j = 0; j <= 10; j++) { const a = j / 10 * 6.28, rr = r * (0.55 + R() * 0.7); X.lineTo(bx + Math.cos(a) * rr, by + Math.sin(a) * rr); } X.fill();
+      if (R() < 0.3) circ(bx - r * 0.2, by - r * 0.2, r * 0.18, 'rgba(255,210,190,.25)');
+    }
+    for (let i = 0; i < 4; i++) glow(s * (0.15 + R() * 0.35), s * (R() * 0.6 - 0.1), s * (0.12 + R() * 0.1), 'rgba(80,45,110,.6)');
+  }
+  const sh = X.createLinearGradient(-s * 0.7, 0, s * 0.8, 0); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.55, 'rgba(0,0,0,.25)'); sh.addColorStop(1, 'rgba(0,0,0,.85)'); X.fillStyle = sh; X.fillRect(-s, -s * 1.2, 2 * s, 2.5 * s);
+  const tp = X.createLinearGradient(0, -s, 0, s); tp.addColorStop(0, 'rgba(0,0,0,.5)'); tp.addColorStop(0.3, 'rgba(0,0,0,0)'); tp.addColorStop(1, 'rgba(0,0,0,.45)'); X.fillStyle = tp; X.fillRect(-s, -s * 1.2, 2 * s, 2.5 * s);
+  X.restore();
+  X.fillStyle = '#090707'; X.beginPath(); X.ellipse(0, -s * 0.78, s * 0.74, s * 0.34, 0, 0, 7); X.fill(); X.beginPath(); X.ellipse(-s * 0.62, -s * 0.5, s * 0.12, s * 0.25, 0.2, 0, 7); X.fill(); X.beginPath(); X.ellipse(s * 0.62, -s * 0.5, s * 0.12, s * 0.25, -0.2, 0, 7); X.fill();
+  X.strokeStyle = 'rgba(20,10,8,.9)';
+  for (const e of [-1, 1]) { const ex = e * 0.3 * s;
+    X.lineWidth = s * 0.05; X.beginPath(); X.moveTo(ex - s * 0.16, -s * 0.2 + (e > 0 ? 0.02 * s : 0)); X.quadraticCurveTo(ex, -s * 0.27, ex + s * 0.16, -s * 0.21); X.stroke();
+    X.lineWidth = s * 0.022; X.beginPath();
+    if (o.closed) { X.moveTo(ex - s * 0.12, -s * 0.03); X.quadraticCurveTo(ex, s * 0.03, ex + s * 0.12, -s * 0.03); X.stroke(); }
+    else { X.fillStyle = 'rgba(200,190,180,.8)'; X.ellipse(ex, -s * 0.04, s * 0.11, s * 0.045, 0, 0, 7); X.fill(); X.stroke(); circ(ex + (o.look || 0) * s * 0.04, -s * 0.04, s * 0.035, '#0a0606'); } }
+  X.lineWidth = s * 0.02; X.beginPath(); X.moveTo(-s * 0.08, s * 0.3); X.quadraticCurveTo(0, s * 0.35, s * 0.08, s * 0.3); X.stroke();
+  X.lineWidth = s * 0.025; X.beginPath(); X.moveTo(-s * 0.17, s * 0.58); X.quadraticCurveTo(0, s * 0.55, s * 0.17, s * 0.6); X.stroke();
+  X.restore();
+}
+// big head in profile, facing left (x,y = centre of skull)
+function headProfile(x, y, s) {
+  X.save(); X.translate(x, y); X.fillStyle = INK; X.beginPath();
+  X.moveTo(s * 0.55, s * 1.25); X.lineTo(s * 0.5, s * 0.7);
+  X.bezierCurveTo(s * 0.95, s * 0.3, s * 0.9, -s * 0.9, s * 0.05, -s * 0.95);
+  X.bezierCurveTo(-s * 0.55, -s * 0.95, -s * 0.75, -s * 0.5, -s * 0.72, -s * 0.15);
+  X.lineTo(-s * 0.9, s * 0.18); X.lineTo(-s * 0.72, s * 0.24); X.lineTo(-s * 0.76, s * 0.38); X.lineTo(-s * 0.7, s * 0.46); X.lineTo(-s * 0.72, s * 0.56);
+  X.bezierCurveTo(-s * 0.7, s * 0.72, -s * 0.5, s * 0.78, -s * 0.3, s * 0.72); X.lineTo(-s * 0.15, s * 1.25);
+  X.lineTo(-s * 1.4, s * 1.6); X.lineTo(-s * 1.6, s * 2.6); X.lineTo(s * 1.8, s * 2.6); X.lineTo(s * 1.5, s * 1.6); X.closePath(); X.fill();
+  X.restore();
+}
+// ---------- camera ----------
+function cam(cx, cy, z, sx = 0, sy = 0) { X.translate(W / 2 + sx, H * 0.42 + sy); X.scale(z, z); X.translate(-cx, -cy); }
+function shake(t, amt) { return [Math.sin(t * 61) * amt + Math.sin(t * 37) * amt * 0.6, Math.cos(t * 53) * amt]; }
+
+// ================= SCENES (u = local time, L = scene length) =================
+const S = {};
+S.title = (u, L) => {
+  X.fillStyle = '#000'; X.fillRect(0, 0, W, H); fog(u * 2, '120,10,10', 0.25, 600, 1200);
+  const fl = hash(Math.floor(u * 18)) < 0.15 ? 0.35 : 1, a = ease(seg(u, 0.4, 1.6)) * (1 - seg(u, L - 0.8, L));
+  X.globalAlpha = a * fl; X.shadowColor = 'rgba(220,0,0,.9)'; X.shadowBlur = 50;
+  txt('الكابوس', W / 2, 820, 230, '#efe9e4', 700, "'Reem Kufi'"); X.shadowBlur = 0;
+  // drips under the title
+  for (let i = 0; i < 7; i++) { const x = 250 + i * 95 + hash(i) * 30, len = ease(seg(u, 1 + hash(i + 4), 4.5)) * (60 + hash(i + 2) * 170); X.fillStyle = '#a80d14'; X.fillRect(x, 925, 7, len); circ(x + 3.5, 925 + len, 8, '#a80d14'); }
+  X.globalAlpha = a * ease(seg(u, 1.6, 2.6)); txt('المشهد الأول', W / 2, 1180, 58, '#9a9a9a', 700); X.globalAlpha = 1;
+};
+S.sleep = (u, L) => {
+  const tw = T('sleep', 'صحوت'), tf = T('sleep', 'أهل'), tq = T('sleep', 'آه'), red = ease(seg(u, tq, tq + 2.5));
+  const z = lerp(1, 1.5, ease(seg(u, tq, L))), [sx, sy] = shake(u, 14 * (1 - seg(u, tw, tw + 0.7)) * (u > tw ? 1 : 0));
+  X.save(); cam(lerp(540, 730, ease(seg(u, tq, L))), lerp(800, 640, ease(seg(u, tq, L))), z, sx, sy);
+  X.fillStyle = '#0f1420'; X.fillRect(-300, -300, W + 600, H + 600);
+  // window
+  X.save(); X.beginPath(); X.rect(560, 420, 360, 420); X.clip();
+  sky(red > 0 ? `rgb(${lerp(30, 120, red)},${lerp(40, 10, red)},${lerp(70, 10, red)})` : '#1e2840', red > 0 ? `rgb(${lerp(60, 200, red)},${lerp(70, 40, red)},${lerp(100, 20, red)})` : '#3c4a66', 840);
+  moon(820, 520, 30, red > 0.5 ? '#ffb7a0' : '#e8ecf2');
+  X.save(); X.translate(560, -560); X.scale(0.36, 1); city(0, ['#0a0c14', '#121624', '#1a2030'], null); X.restore();
+  X.restore();
+  X.fillStyle = '#05070c'; X.fillRect(550, 410, 380, 14); X.fillRect(550, 836, 380, 14); X.fillRect(550, 410, 14, 440); X.fillRect(916, 410, 14, 440); X.fillRect(733, 410, 12, 440); X.fillRect(550, 620, 380, 12);
+  // moon beam
+  X.fillStyle = red > 0 ? `rgba(255,80,60,${0.06 + 0.1 * red})` : 'rgba(170,190,230,.07)'; poly([[560, 420], [920, 420], [1000, 1400], [300, 1400]], X.fillStyle);
+  // door (left) with family silhouettes
+  const op = ease(seg(u, tf - 0.6, tf + 0.6));
+  door(70, 1380, 230, 620, 0.12 + 0.6 * op);
+  X.save(); X.beginPath(); X.rect(70, 760, 230 * (0.12 + 0.6 * op), 620); X.clip();
+  person(140, 1380, 430, POSE.stand(), { dir: 1 }); person(230, 1380, 400, mix(POSE.stand(), POSE.aim(0.3), 0.3 + 0.2 * Math.sin(u * 3)), { dir: -1, scarf: true, dress: 'long' });
+  X.restore();
+  ground('#07090e', 1380);
+  // bed
+  X.fillStyle = '#04050a'; X.fillRect(360, 1060, 30, 240); X.fillRect(360, 1180, 660, 70); X.fillRect(990, 1150, 30, 150);
+  const k = ease(seg(u, tw, tw + 0.45));
+  if (k < 1) { // lying
+    X.fillStyle = '#1b2233'; X.beginPath(); X.moveTo(420, 1185); X.bezierCurveTo(520, 1100 + k * 30, 800, 1110, 990, 1185); X.fill();
+    pillow(445, 1160, 120); circ(470, 1135, 30, INK);
+  }
+  if (k > 0) {
+    pillow(445, 1160, 120);
+    person(560, 1180 + 40, 300, mix({ lean: -1.45, arms: [[-1.2, 0.2], [-1.3, 0.2]], legs: [[1.57, 0], [1.57, 0]], bob: 0.25 }, { lean: 0.12, tilt: 0.1, arms: [[0.4, 0.5], [0.6, 0.3]], legs: [[1.57, 0], [1.57, 0]], bob: 0.25 }, k), { dir: 1, rim: 'rgba(160,180,230,.5)' });
+    X.fillStyle = '#1b2233'; X.beginPath(); X.moveTo(520, 1185); X.bezierCurveTo(600, 1110, 800, 1110, 990, 1185); X.fill();
+  }
+  X.restore();
+  fog(u, red > 0 ? '160,30,20' : '120,140,180', 0.08 + 0.1 * red, 600, 1300);
+};
+S.animals = (u, L) => {
+  const tb = T('animals', 'رجعت');
+  if (u < tb - 0.4) {
+    X.save(); const [sx, sy] = shake(u, 4); cam(540, 900, 1.05, sx, sy);
+    sky('#0b0d16', '#2a2f40'); moon(860, 380, 46); city(u * 40, ['#11141e', '#161a26', '#1c2130']); fog(u, '150,160,190', 0.12);
+    ground('#040405', GY);
+    const R = rng(21);
+    for (let i = 0; i < 7; i++) {
+      const z = 0.55 + R() * 0.55, sp = 260 + R() * 160, x0 = R() * 1500, gy = GY + (z - 0.5) * 120;
+      const x = 1300 - ((x0 + u * sp * z) % 1800), ph = u * 11 * (1 + R() * 0.2) + i;
+      person(x, gy, 360 * z, POSE.run(ph), { dir: -1 });
+      const an = R(); const ax = x + (170 + R() * 120) * z;
+      if (an < 0.45) dog(ax, gy, 190 * z, ph * 1.2, -1); else if (an < 0.75) dog(ax, gy, 120 * z, ph * 1.4, -1, { cat: true }); else dog(ax, gy, 240 * z, ph * 1.1, -1);
+    }
+    X.restore();
+  } else {
+    const v = u - tb + 0.4, cls = ease(seg(v, 2.6, 3.6));
+    X.save(); cam(560, 1000, lerp(1.15, 1.3, seg(v, 0, 5)));
+    sky('#0b0d16', '#262b3a'); city(80, ['#11141e', '#161a26', '#1c2130']); fog(u, '150,160,190', 0.12);
+    X.fillStyle = '#0d0f15'; X.fillRect(250, 560, 620, 860); X.fillStyle = '#07080c'; poly([[220, 580], [900, 580], [560, 380]], '#07080c');
+    door(460, GY, 200, 430, 1 - cls * 0.98);
+    X.save(); X.beginPath(); X.rect(460, 970, 200 * (1 - cls * 0.98), 430); X.clip(); person(600, GY, 300, POSE.stand(), { dir: -1, scarf: true, dress: 'long' }); person(520, GY, 330, POSE.stand(), { dir: 1 }); X.restore();
+    ground('#040405', GY);
+    const px = lerp(980, 640, ease(seg(v, 0, 1.6))), inside = seg(v, 2.0, 2.6);
+    if (inside < 1) person(px, GY, 400, v < 1.6 ? POSE.run(v * 11) : mix(POSE.stand(), { lean: 0.1, arms: [[0, 0.2], [1.9, 0.3]], legs: [[-0.1, 0], [0.1, 0]] }, ease(seg(v, 1.6, 2))), { dir: -1, rim: 'rgba(170,190,240,.55)', color: INK });
+    X.restore();
+  }
+};
+S.donkey = (u, L) => {
+  const tf = T('donkey', 'كان'), zk = ease(seg(u, tf - 1.5, tf + 1));
+  X.save(); cam(lerp(540, 500, zk), lerp(950, 1120, zk), lerp(1, 2.6, zk));
+  sky('#0d0f18', '#2c3040'); moon(820, 360, 40); city(300, ['#11141e', '#161a26', '#1c2130']);
+  fog(u, '150,160,190', 0.14); ground('#040405');
+  for (let i = 0; i < 5; i++) { const x = ((hash(i) * 1400 + u * 300) % 1500) - 200; person(x, GY - 60, 190, POSE.run(u * 11 + i), { dir: 1, color: '#1a1d28' }); }
+  const pw = seg(u, 0, tf - 1.5);
+  person(lerp(1000, 760, pw), GY, 400, u < tf - 1.5 ? POSE.walk(u * 6) : mix(POSE.stand(), { lean: -0.12, tilt: -0.15, arms: [[-0.2, 0.2], [0.1, 0.4]], legs: [[-0.1, 0.02], [0.08, 0.02]] }, seg(u, tf - 1.5, tf - 0.8)), { dir: -1, rim: 'rgba(170,190,240,.55)' });
+  donkey(260, GY, 300, u, 1, { stare: 0.35 + 0.15 * zk, eyeA: zk * (0.8 + 0.2 * Math.sin(u * 7)), earT: -0.2 * zk });
+  X.restore();
+  if (zk > 0.3) { X.fillStyle = `rgba(120,0,0,${0.18 * zk * (0.7 + 0.3 * Math.sin(u * 5))})`; X.fillRect(0, 0, W, H); }
+};
+S.chase = (u, L) => {
+  const tl = T('chase', 'وبعد'), ph2 = seg(u, tl - 0.5, tl + 0.5);
+  const sp = 520, px = u * sp, [sx, sy] = shake(u, 6 * (1 - ph2));
+  X.save(); cam(540, 950, 1.0, sx, sy);
+  sky('#0c0e17', '#30283a'); moon(250, 360, 40); city(-px, ['#11141e', '#161a26', '#1c2130']); fog(u * 4, '160,150,180', 0.13); ground('#040405');
+  const tp = T('chase', 'ركض');
+  const runner = u < tl ? 420 + Math.sin(u * 1.3) * 40 : lerp(420, 860, ease(seg(u, tl, tl + 0.8)));
+  let dx = u < tp ? 1400 : lerp(1300, 760 + Math.sin(u * 1.7) * 70, ease(seg(u, tp, tp + 1.6)));
+  if (u > tl) dx = lerp(760, -500, ease(seg(u, tl + 0.4, tl + 2.4)));
+  if (u > tl - 0.2) { X.fillStyle = '#020203'; X.fillRect(880, 300, 260, 1200); }
+  donkey(dx, GY, 330, u * 14, -1, { run: 1, eyeA: 1, stare: 0.4 });
+  if (u < tl + 0.8) person(runner, GY, 410, POSE.run(u * 13), { dir: -1, rim: 'rgba(170,190,240,.55)' });
+  else person(900, GY, 410, POSE.pant(u), { dir: -1, rim: 'rgba(170,190,240,.55)' });
+  if (u > tl - 0.2) { X.fillStyle = '#020203'; X.fillRect(980, 300, 200, 1200); }
+  // speed streaks
+  X.strokeStyle = 'rgba(200,210,230,.12)'; X.lineWidth = 3; for (let i = 0; i < 18; i++) { const y = 400 + hash(i) * 1000, x = ((hash(i + 5) * 1400 + u * 1600) % 1400) - 200; X.beginPath(); X.moveTo(x, y); X.lineTo(x + 140, y); X.stroke(); }
+  X.restore();
+};
+// stairs: from (1010,760) down-left to (60,1440)
+const SA = [1010, 760], SB = [60, 1440], stairY = x => SA[1] + (SA[0] - x) * (SB[1] - SA[1]) / (SA[0] - SB[0]);
+S.stairs = (u, L) => {
+  const tm = T('stairs', 'فقابلت'), tc = T('stairs', 'سقتني'), tp = T('stairs', 'وأعطتني'), tg = T('stairs', 'وذهبت');
+  X.save(); cam(lerp(640, 560, seg(u, 0, tm)), lerp(950, 1020, seg(u, 0, tm)), lerp(1.05, 1.35, ease(seg(u, tm, tc + 1))) - 0.2 * ease(seg(u, tg, tg + 4)));
+  X.fillStyle = '#1a1b1f'; X.fillRect(-300, -300, W + 600, H + 600);
+  X.fillStyle = '#141519'; for (let i = 0; i < 12; i++) X.fillRect(i * 110 - 20, 0, 4, H);
+  lamp(820, 330, u, 0.9);
+  // stairs body
+  X.fillStyle = '#060607'; X.beginPath(); X.moveTo(SA[0] + 300, SA[1]); for (let x = SA[0]; x > SB[0] - 300; x -= 60) { const y = stairY(x); X.lineTo(x, y); X.lineTo(x - 60, y); } X.lineTo(-400, H + 300); X.lineTo(SA[0] + 300, H + 300); X.fill();
+  X.strokeStyle = '#2a2b31'; X.lineWidth = 4; X.beginPath(); for (let x = SA[0]; x > SB[0] - 300; x -= 60) { const y = stairY(x); X.moveTo(x, y); X.lineTo(x - 60, y); } X.stroke();
+  X.strokeStyle = '#0a0a0c'; X.lineWidth = 10; X.beginPath(); X.moveTo(SA[0] + 300, SA[1] - 230 - 200); X.lineTo(SB[0] - 300, SB[1] - 230 + 210); X.stroke();
+  for (let x = 1150; x > -250; x -= 120) { X.lineWidth = 5; X.beginPath(); X.moveTo(x, stairY(x) - 220 - 10); X.lineTo(x, stairY(x)); X.stroke(); }
+  // protagonist descending then stopping, panting
+  const mx = lerp(1000, 640, ease(seg(u, 0, tm))), moving = u < tm;
+  const holdPillow = u > tp + 0.6, holdCup = u > tc + 0.5 && u < tp;
+  const pose = moving ? POSE.walk(u * 7) : mix(POSE.pant(u), { lean: 0.08, arms: [[0.1, 0.3], [0.9, 1.1]], legs: [[-0.1, 0.1], [0.12, 0.05]], bob: 0 }, holdCup || holdPillow ? 1 : 0.0);
+  person(mx, stairY(mx) - 4, 360, pose, { dir: -1, rim: 'rgba(200,200,220,.5)', item: holdPillow ? 'pillow' : holdCup ? 'cup' : null });
+  // woman
+  const gone = seg(u, tg, tg + 5), wx = u < tg ? 430 : lerp(430, 1100, gone);
+  const wpose = u < tg ? mix(POSE.stand(), { lean: 0, arms: [[-0.1, 0.2], [1.2, 0.3]], legs: [[-0.05, 0], [0.05, 0]] }, ease(seg(u, tc - 0.4, tc + 0.2)) * (1 - ease(seg(u, tp + 0.4, tp + 1.2)))) : POSE.walk(u * 5);
+  X.globalAlpha = 1 - ease(seg(u, tg + 2.5, tg + 5));
+  if (u > tm - 2.5) { X.globalAlpha *= ease(seg(u, tm - 2.5, tm - 0.8)); person(wx, stairY(wx) - 4, 350, wpose, { dir: u < tg ? 1 : 1, scarf: true, dress: 'long', item: u < tc + 0.5 && u > tc - 0.4 ? 'cup' : (u > tp - 0.5 && u < tp + 0.6 ? 'pillow' : null) }); }
+  X.globalAlpha = 1;
+  X.restore();
+  // ghost prayer
+  if (u > tg + 2.8) { const k = u - tg - 2.8;
+    for (let i = 0; i < 3; i++) { const a = ease(seg(k, i * 1.9, i * 1.9 + 0.8)) * (1 - seg(k, i * 1.9 + 3.5, i * 1.9 + 5.5)); X.globalAlpha = a * 0.55; X.shadowColor = 'rgba(255,255,255,.6)'; X.shadowBlur = 20; txt('اللهمّ أجِرْنا', 620 + (i - 1) * 120, 230 + i * 150 - k * 18, 70, '#dfe6ee', 700, "'Reem Kufi'"); X.shadowBlur = 0; }
+    X.globalAlpha = 1; }
+};
+function frozenCrowd(u, px, n, opt = {}) {
+  for (let i = 0; i < n; i++) { const f = FROZ[i]; const x = f.x - px * f.z * 0.9, y = GY + (f.z - 0.75) * 160; if (x < -200 || x > W + 200) continue;
+    person(x, y, 380 * f.z, f.pose, { dir: f.dir, snowcap: opt.cap, rim: opt.rim, eyes: opt.eyes && opt.eyes(i) > 0 ? 'rgba(255,30,20,.9)' : null, eyeA: opt.eyes ? opt.eyes(i) : 0, color: opt.color }); }
+}
+S.snow = (u, L) => {
+  const flash = Math.max(0, 1 - u * 1.2);
+  const px = lerp(-100, 1400, seg(u, 2, L));
+  X.save(); cam(540, 950, 1.05);
+  sky('#5a6578', '#aeb8c6'); city(px * 0.4, ['#7d8899', '#6b7586', '#5b6474'], null);
+  fog(u, '230,236,245', 0.3, 800, 1400);
+  ground('#dfe5ee', GY); X.fillStyle = '#c8d0dc'; for (let i = 0; i < 8; i++) { X.beginPath(); X.ellipse(((i * 230 - px * 0.9) % 1600 + 1600) % 1600 - 200, GY + 20 + hash(i) * 60, 160, 22, 0, 0, 7); X.fill(); }
+  frozenCrowd(u, px, 14, { cap: true, rim: 'rgba(210,230,255,.8)', eyes: i => (i === 9 && u > L - 4) ? ease(seg(u, L - 4, L - 3)) : 0 });
+  const mx = lerp(1000, 520, ease(seg(u, 0, 3)));
+  person(mx, GY + 40, 400, u < 2.5 ? POSE.walk(u * 6) : mix(POSE.walk(u * 4.5), { lean: 0.02, tilt: Math.sin(u * 0.7) * 0.25, arms: [[0.1, 0.4], [0.6, 1.1]], legs: [[0, 0], [0, 0]] }, 0.35), { dir: -1, rim: 'rgba(40,40,60,.6)', item: 'pillow' });
+  snow(u, 700, 260, 0.95, 60);
+  X.restore();
+  if (flash > 0) { X.fillStyle = `rgba(255,255,255,${flash})`; X.fillRect(0, 0, W, H); }
+};
+function shopFront(u, open, inLight = 1) {
+  X.fillStyle = '#1a1c22'; X.fillRect(180, 560, 720, 860);
+  X.fillStyle = '#0d0e12'; X.fillRect(160, 520, 760, 70);
+  txt('بقالة', 540, 555, 46, `rgba(255,120,90,${0.5 + 0.5 * (hash(Math.floor(u * 9)) > 0.1)})`, 700);
+  X.fillStyle = `rgba(255,200,130,${0.75 * inLight})`; X.fillRect(220, 700, 220, 380); X.fillRect(640, 700, 220, 380);
+  X.fillStyle = '#3a2a1a'; for (const bx of [220, 640]) for (let r = 0; r < 4; r++) X.fillRect(bx, 760 + r * 90, 220, 10);
+  door(470, GY, 140, 420, open);
+}
+S.shop = (u, L) => {
+  const te = T('shop', 'خرج'), tj = T('shop', 'ينقض'), ts = T('shop', 'انذهلت');
+  if (u < ts - 0.3) {
+    X.save(); cam(540, 1000, lerp(1.1, 1.25, seg(u, 0, ts)));
+    sky('#4c5668', '#8f9aab'); fog(u, '220,228,240', 0.2); shopFront(u, u < 2.2 ? ease(seg(u, 0.8, 1.4)) : (u > te - 0.4 && u < te + 1.3 ? 0.9 : 0));
+    ground('#dfe5ee'); frozenCrowd(u, 160, 6, { cap: true, rim: 'rgba(210,230,255,.8)' });
+    if (u < 2.2) person(lerp(860, 540, seg(u, 0, 1.9)), GY, 380, POSE.walk(u * 6), { dir: -1, rim: 'rgba(40,40,60,.6)', item: 'pillow' });
+    // victim + attacker
+    const jx = 160, vk = seg(u, te, tj);
+    if (u > te && u < tj + 0.2) person(lerp(540, 330, vk), GY, 370, POSE.walk(u * 6), { dir: -1 });
+    if (u > tj) { const k = ease(seg(u, tj, tj + 0.5));
+      const ax = lerp(jx + 60, 300, k), ay = GY - Math.sin(k * Math.PI) * 180;
+      if (k < 1) person(330, GY, 370, POSE.stand(), { dir: 1, rot: -k * 1.2 }); else person(330, GY, 370, POSE.stand(), { dir: 1, rot: -1.55 });
+      pool(300, GY + 20, 40 + 170 * ease(seg(u, tj + 0.6, ts)), 4);
+      person(ax, ay, 380, k < 1 ? POSE.run(1.5) : mix(POSE.crouch(), POSE.crouch(), 0), { dir: 1, eyes: 'rgba(255,30,20,.9)', rot: k < 1 ? 0.4 * k : 0.15 * Math.sin(u * 14) });
+    }
+    snow(u, 500, 220, 0.9, 40);
+    X.restore();
+  } else {
+    const v = u - ts + 0.3;
+    X.save(); cam(540, 900, lerp(1.6, 1.8, seg(v, 0, 8)));
+    sky('#4c5668', '#8f9aab'); shopFront(u, 0);
+    person(330, 1080, 300, mix(POSE.stand(), { lean: 0.05, arms: [[0, 0.2], [1.8, 1.2]], legs: [[0, 0], [0, 0]] }, 0.8), { dir: 1, rim: 'rgba(255,220,180,.6)' });
+    X.fillStyle = 'rgba(200,220,255,.08)'; poly([[220, 700], [300, 700], [220, 820]], X.fillStyle);
+    ground('#dfe5ee');
+    for (let i = 0; i < 6; i++) { const f = FROZ[i], ex = ease(seg(v, 2 + i * 0.6, 2.6 + i * 0.6)); person(140 + i * 150, GY + 100, 420 + (i % 2) * 50, f.pose, { dir: ex > 0.5 ? (i < 3 ? 1 : -1) : f.dir, snowcap: true, rim: 'rgba(210,230,255,.8)', eyes: ex > 0 ? 'rgba(255,30,20,.9)' : null, eyeA: ex }); }
+    snow(u, 500, 220, 0.9, 40);
+    X.restore();
+  }
+};
+S.attack = (u, L) => {
+  const tk = T('attack', 'أغلقت'), tr = T('attack', 'وذهبت');
+  const [sx, sy] = shake(u, 9 * seg(u, 0, 1) * (u < tr + 1 ? 1 : 0.4));
+  X.save(); cam(540, 950, 1.08, sx, sy);
+  X.fillStyle = '#2b2118'; X.fillRect(-200, -200, W + 400, H + 400);
+  lamp(540, 260, u, 0.8);
+  // glass front
+  X.fillStyle = '#5d6676'; X.fillRect(100, 420, 640, 760); X.fillStyle = '#1b1208'; X.fillRect(90, 410, 660, 20); X.fillRect(90, 1170, 660, 20); X.fillRect(410, 410, 14, 780);
+  X.save(); X.beginPath(); X.rect(100, 420, 640, 760); X.clip();
+  snow(u, 200, 220, 0.6, 30);
+  const n = Math.min(16, Math.floor(3 + u * 3));
+  for (let i = 0; i < n; i++) { const z = 0.8 + hash(i) * 0.6, x = 120 + hash(i + 7) * 620, push = Math.sin(u * 9 + i * 2) * 10;
+    person(x, 1290 + hash(i + 3) * 120 + push * 0.3, 520 * z, { lean: 0.1, arms: [[2.2 + 0.3 * Math.sin(u * 8 + i), 0.3], [2.5 + 0.4 * Math.sin(u * 7 + i * 3), 0.2]], legs: [[0, 0], [0, 0]] }, { dir: hash(i + 1) < 0.5 ? 1 : -1, eyes: 'rgba(255,30,20,.9)' }); }
+  X.restore();
+  X.strokeStyle = 'rgba(255,255,255,.25)'; X.lineWidth = 3; if (u > 4) { X.beginPath(); X.moveTo(300, 600); X.lineTo(360, 700); X.lineTo(330, 820); X.moveTo(360, 700); X.lineTo(450, 730); X.stroke(); }
+  // door with key
+  X.fillStyle = '#120c06'; X.fillRect(780, 560, 220, 840); X.fillStyle = '#2a1d10'; X.fillRect(795, 575, 190, 815);
+  const turn = ease(seg(u, tk, tk + 0.8)); X.save(); X.translate(820, 990); X.rotate(turn * Math.PI / 2); X.fillStyle = '#d8b25a'; X.fillRect(-4, -26, 8, 34); circ(0, -30, 12, '#d8b25a'); X.restore();
+  if (turn > 0.9 && turn < 1) glow(820, 990, 60, 'rgba(255,230,150,.9)');
+  // shelves
+  X.fillStyle = '#140d07'; X.fillRect(-100, 1220, W + 200, 30);
+  ground('#0e0905', GY);
+  const rx = u < tr ? 880 : lerp(880, -200, ease(seg(u, tr, tr + 2.2)));
+  person(rx, GY, 420, u < tr ? mix(POSE.stand(), { lean: 0.1, arms: [[0.2, 0.3], [1.3, 0.4]], legs: [[-0.05, 0], [0.05, 0]] }, ease(seg(u, tk - 0.5, tk))) : POSE.run(u * 13), { dir: u < tr ? 1 : -1, rim: 'rgba(255,200,140,.6)' });
+  X.restore();
+};
+function alley(u, doorOpen) {
+  X.fillStyle = '#0c0d12'; X.fillRect(-300, -300, W + 600, H + 600);
+  wallBrick('#17181e', '#1c1d24', 200, GY, -300, W + 300);
+  X.fillStyle = 'rgba(0,0,0,.55)'; X.fillRect(-300, 200, W + 600, 300);
+  lamp(200, 520, u * 0.5, 0.7, '180,190,255');
+  door(780, GY, 200, 470, doorOpen, 'rgba(255,190,120,'); ground('#060608');
+  snow(u, 120, 180, 0.5, 20);
+}
+function shotFall(u, t0, x0, seed, opt = {}) { // runs out of door, hit at t0+hitAt, falls
+  const run = u - t0; if (run < 0) return; const hit = opt.hit ?? 0.9, x = lerp(x0, x0 - 600, cl(run / 2)), xh = lerp(x0, x0 - 600, cl(hit / 2));
+  const fk = ease(seg(run, hit, hit + 0.6));
+  if (run < hit) { person(x, GY, 400, POSE.run(run * 13), { dir: -1 }); const k = run / hit; if (k > 0.65) rubber(lerp(-80, x - 20, (k - 0.65) / 0.35), lerp(500, GY - 360, (k - 0.65) / 0.35), 14); }
+  else { person(xh, GY, 400, mix(POSE.run(hit * 13), POSE.stand(), fk), { dir: -1, rot: -fk * 1.5, splat: ease(seg(run, hit, hit + 0.2)) }); burst(xh, GY - 360, seg(run, hit, hit + 0.8), 120, seed); if (fk >= 1) pool(xh + 200, GY + 20, 60 + 90 * ease(seg(run, hit + 0.6, hit + 4)), seed); rubber(xh + 330, GY + 14, 12); }
+}
+S.backdoor = (u, L) => {
+  const tp = T('backdoor', 'فدفعني'), th = T('backdoor', 'يصاب'), tf = T('backdoor', 'سقط'), tk = T('backdoor', 'فكيف');
+  const z = lerp(1.0, 1.3, ease(seg(u, tf, tk))) + 0.7 * ease(seg(u, tk, tk + 2)), fx = lerp(540, 420, ease(seg(u, tk, tk + 2)));
+  X.save(); const [sx, sy] = shake(u, 10 * (u > tp && u < tp + 0.4 ? 1 : 0)); cam(fx, lerp(950, 1300, ease(seg(u, tk, tk + 2))), z, sx, sy);
+  alley(u, ease(seg(u, 0.5, 1.5)));
+  const pushed = ease(seg(u, tp, tp + 0.4));
+  person(lerp(880, 960, pushed), GY, 410, mix(POSE.stand(), { lean: -0.35, arms: [[-0.6, 0.3], [-0.2, 0.6]], legs: [[-0.3, 0.1], [0.1, 0.1]] }, pushed * (1 - seg(u, tp + 1.2, tp + 2))), { dir: -1, rim: 'rgba(255,200,140,.6)', item: 'pillow' });
+  shotFall(u, tp, 840, 31, { hit: th - tp + 0.25 });
+  X.restore();
+};
+S.friends = (u, L) => {
+  const t1 = T('friends', 'الأول'), t2 = T('friends', 'الثاني'), tm = T('friends', 'أما');
+  const z = 1 + 0.9 * ease(seg(u, tm, tm + 3));
+  X.save(); cam(lerp(540, 860, ease(seg(u, tm, tm + 3))), lerp(950, 1050, ease(seg(u, tm, tm + 3))), z);
+  alley(u, 1);
+  for (let k = 0; k < 6; k++) { splatOn(80 + k * 120, 650 + hash(k) * 300, 22, 50 + k); }
+  pool(500, GY + 20, 110, 31); person(330, GY, 400, POSE.stand(), { dir: -1, rot: -1.5, splat: 1 });
+  shotFall(u, 0.3, 840, 41); shotFall(u, 1.8, 840, 42, { hit: 0.7 }); shotFall(u, 3.4, 840, 43, { hit: 1.1 });
+  for (const [t0, sd] of [[t1 - 0.5, 1], [t2 - 0.3, 2]]) { const r = u - t0; if (r < 0 || r > 3) continue;
+    const x = lerp(840, -250, r / 2.6), y = GY - Math.max(0, Math.sin(r * 5) * 60);
+    person(x, y, 400, r > 0.8 && r < 1.3 ? POSE.crouch() : POSE.run(r * 14), { dir: -1, rim: 'rgba(120,200,255,.7)', cap: sd === 2 });
+    for (let b = 0; b < 2; b++) { const bk = seg(r, 0.4 + b * 0.7, 0.8 + b * 0.7); if (bk > 0 && bk < 1) rubber(lerp(-60, x + 120, bk), lerp(480, GY - 260 + b * 90, bk), 13); if (bk >= 1 && r < 2.5) burst(x + 130, GY - 260 + b * 90, seg(r, 0.8 + b * 0.7, 1.4 + b * 0.7), 80, sd * 7 + b); }
+  }
+  person(900, GY, 410, mix(POSE.stand(), { lean: 0.05, tilt: -0.08, arms: [[0.1, 0.2], [0.3, 1.3]], legs: [[-0.1, 0], [0.1, 0]] }, ease(seg(u, tm - 1, tm))), { dir: -1, rim: 'rgba(255,200,140,.6)', item: 'pillow' });
+  X.restore();
+};
+S.shooter = (u, L) => {
+  const th = T('shooter', 'أصابني'), tl = T('shooter', 'نظرت'), tr = T('shooter', 'الأحمر'), ta = T('shooter', 'حاول'), td = T('shooter', 'تفاديتها');
+  let cx = 640, cy = 1150, z = 1.3;
+  const k1 = ease(seg(u, tl, tl + 1.4)), k2 = ease(seg(u, ta - 0.3, ta + 0.8));
+  cx = lerp(lerp(640, 320, k1), 560, k2); cy = lerp(lerp(1150, 700, k1), 950, k2); z = lerp(lerp(1.3, 1.8, k1), 1.0, k2);
+  const [sx, sy] = shake(u, u > th && u < th + 0.35 ? 12 : 0);
+  X.save(); cam(cx, cy, z, sx, sy);
+  sky('#07080e', '#1d1f2c', 700); moon(880, 300, 36);
+  X.fillStyle = '#0b0c12'; X.fillRect(-300, 700, 760, 800); X.fillStyle = '#16171f'; X.fillRect(-300, 690, 760, 24);
+  for (let i = 0; i < 6; i++) { X.fillStyle = 'rgba(255,190,110,.12)'; X.fillRect(-200 + i * 110, 800 + (i % 2) * 180, 40, 60); }
+  wallBrick('#17181e', '#1c1d24', 700, GY, 460, W + 300); door(800, GY, 200, 470, 1);
+  ground('#060608');
+  // shooter on the roof
+  const aimK = 0.85 + 0.15 * Math.sin(u * 2), fire = (tt) => u > tt && u < tt + 0.12;
+  person(220, 692, 300, POSE.aim(aimK), { dir: 1, color: '#9e0d16', backColor: '#6d0810', mask: '#000', maskEyes: 'rgba(255,60,50,.9)', gun: 'rifle' });
+  for (const ft of [th - 0.5, ta + 0.4]) if (fire(ft)) glow(360, 620, 90, 'rgba(255,240,200,.9)');
+  // protagonist runs out; grazed; then dodges
+  const px = lerp(880, 620, ease(seg(u, 0, th)));
+  const graze = ease(seg(u, th, th + 0.3)), dodge = Math.sin(Math.PI * seg(u, td - 0.4, td + 0.6));
+  const ppose = u < th ? POSE.run(u * 13) : mix(mix(POSE.stand(), { lean: -0.3, tilt: -0.3, arms: [[-0.6, 0.4], [-0.3, 2.2]], legs: [[-0.25, 0.1], [0.15, 0.1]] }, graze * (1 - seg(u, th + 1.2, th + 2.2))), { lean: 0.9, bob: 0.12, arms: [[0.4, 0.6], [1.2, 0.4]], legs: [[0.7, 1.4], [-0.3, 0.4]] }, dodge);
+  person(px, GY, 420, ppose, { dir: -1, rim: 'rgba(255,200,140,.5)', splat: graze * 0.7 });
+  const b1 = seg(u, th - 0.5, th); if (b1 > 0 && b1 < 1) rubber(lerp(370, px - 10, b1), lerp(630, GY - 400, b1), 13);
+  burst(px, GY - 400, seg(u, th, th + 0.7), 90, 61);
+  const b2 = seg(u, ta + 0.4, td + 0.9); if (b2 > 0 && b2 < 1) rubber(lerp(370, px + 260, b2), lerp(630, GY - 300, b2), 13);
+  if (u > td + 0.9) { splatOn(px + 280, GY - 300, 24, 77); burst(px + 280, GY - 300, seg(u, td + 0.9, td + 1.6), 90, 62); }
+  X.restore();
+  if (u > tr - 0.3 && u < ta) { const a = ease(seg(u, tr - 0.3, tr + 0.3)) * (1 - seg(u, ta - 0.5, ta)); X.fillStyle = `rgba(150,0,10,${0.25 * a})`; X.fillRect(0, 0, W, H); }
+  if (b2 > 0 && b2 < 1) { X.fillStyle = 'rgba(0,0,30,.18)'; X.fillRect(0, 0, W, H); }
+};
+S.ambush = (u, L) => {
+  const tn = T('ambush', 'سمعت'), th = T('ambush', 'فاختبأت'), te = T('ambush', 'وعندما'), tg = T('ambush', 'أخذت'), tf = T('ambush', 'وأطلقت');
+  X.save(); const [sx, sy] = shake(u, u > tf + 0.2 && u < tf + 0.6 ? 18 : 0); cam(lerp(560, 600, seg(u, 0, L)), 1000, lerp(1.15, 1.35, seg(u, te, tf)), sx, sy);
+  X.fillStyle = '#121214'; X.fillRect(-300, -300, W + 600, H + 600); wallBrick('#1a1a1e', '#1e1e23', 300, GY);
+  lamp(330, 380, u, 0.5);
+  const op = ease(seg(u, te - 0.3, te + 0.5));
+  door(620, GY, 200, 470, op, 'rgba(170,190,230,');
+  ground('#060607');
+  // footsteps hint: dust from under the door
+  if (u > tn && u < te) for (let i = 0; i < 4; i++) { const st = tn + i * 0.55; const k = seg(u, st, st + 0.5); if (k > 0 && k < 1) { X.fillStyle = `rgba(200,200,210,${0.4 * (1 - k)})`; X.beginPath(); X.ellipse(720, GY, 60 + 80 * k, 8, 0, 0, 7); X.fill(); } }
+  const hidden = ease(seg(u, th - 0.3, th + 0.6));
+  const px = u < th ? lerp(250, 520, ease(seg(u, 0, th))) : 520;
+  const grab = ease(seg(u, tg - 0.2, tg + 0.3));
+  const mx = lerp(820, 650, ease(seg(u, te, tg))), fall = ease(seg(u, tf + 0.1, tf + 0.8));
+  if (u > te) person(mx + fall * 30, GY, 410, mix(POSE.aim(0.9), POSE.stand(), grab), { dir: -1, gun: grab < 0.5 ? 'pistol' : null, rot: -fall * 1.45 * -1, splat: 0 });
+  person(px, GY, 410, u < th ? POSE.walk(u * 6) : mix(POSE.wall(), POSE.aim(1), grab), { dir: 1, rim: 'rgba(200,200,230,.5)', splat: 0.7, gun: grab > 0.5 ? 'pistol' : null });
+  X.restore();
+  if (u > tf && u < tf + 0.15) { X.fillStyle = 'rgba(255,250,235,.85)'; X.fillRect(0, 0, W, H); }
+  if (fall > 0) pool(0, 0, 0, 1);
+};
+S.burnt = (u, L) => {
+  const tq = T('burnt', 'كيف'), tw = T('burnt', 'ومن'), ty = T('burnt', 'ولماذا'), tk = T('burnt', 'ليقتلنا'), ts = T('burnt', 'أسئلة');
+  X.fillStyle = '#060506'; X.fillRect(0, 0, W, H);
+  if (u < ts - 0.3) {
+    const z = lerp(0.85, 1.12, seg(u, 0, ts)), a = ease(seg(u, 0.2, 1.8));
+    X.save(); X.globalAlpha = a; X.translate(540, 840); X.scale(z, z); glow(0, 0, 700, 'rgba(90,60,50,.35)'); face(0, 0, 360, u, { burn: true, closed: true, seed: 3 }); X.restore();
+    const Q = [['كيف؟', tq, -260, -380], ['من؟', tw, 270, -300], ['لماذا؟', ty, -240, 380], ['ليقتلنا؟', tk, 220, 470]];
+    for (const [s, t0, dx, dy] of Q) { const k = ease(seg(u, t0, t0 + 0.5)); if (k <= 0) continue; X.globalAlpha = k * (0.7 + 0.3 * hash(Math.floor(u * 12))); X.shadowColor = '#000'; X.shadowBlur = 20; txt(s, 540 + dx, 840 + dy - k * 20, 96, '#f2ece6', 900); X.shadowBlur = 0; }
+    X.globalAlpha = 1;
+  } else {
+    const v = u - ts + 0.3;
+    X.save(); X.translate(560, 980); const zz = 1 + 0.08 * seg(v, 0, 6); X.scale(zz, zz); X.shadowColor = 'rgba(200,40,40,.7)'; X.shadowBlur = 40; headProfile(0, 0, 420); X.shadowBlur = 0; splatOn(60, -330, 50, 9); X.restore();
+    for (let i = 0; i < 14; i++) { const a = v * (0.6 + hash(i) * 0.8) + i, r = 120 + hash(i + 3) * 380; X.globalAlpha = ease(seg(v, i * 0.2, i * 0.2 + 0.6)) * 0.85; txt('؟', 560 + Math.cos(a) * r, 760 + Math.sin(a) * r * 0.6, 60 + hash(i + 8) * 80, i % 3 ? '#e8e1da' : '#d0141e', 900); }
+    X.globalAlpha = 1;
+  }
+};
+S.twin = (u, L) => {
+  const tf = T('twin', 'بنفس'), tr = T('twin', 'رفعت'), ts = T('twin', 'أوقفني'), tc = T('twin', 'اهدأ'), tg = T('twin', 'فذهب');
+  X.save(); cam(540, 980, lerp(1.05, 1.2, seg(u, 0, L)));
+  sky('#20242f', '#545a68'); city(500, ['#2a2f3b', '#323846', '#3a404e'], null); fog(u, '170,175,190', 0.25);
+  ground('#0a0b0e');
+  const raise = ease(seg(u, tr, tr + 0.6)) * (1 - ease(seg(u, tc + 1, tc + 2)));
+  const tx = u < tg ? lerp(1150, 830, ease(seg(u, 0, tf))) : lerp(830, 1250, seg(u, tg + 0.5, tg + 4)), tdir = u < tg + 0.4 ? -1 : 1;
+  X.globalAlpha = 1 - 0.7 * seg(u, tg + 2, tg + 4);
+  person(tx, GY, 400, u < tf || u > tg + 0.4 ? POSE.walk(u * 5) : POSE.stand(), { dir: tdir, color: '#0a0a0c' });
+  X.globalAlpha = 1;
+  const stop = ease(seg(u, ts - 0.2, ts + 0.6));
+  person(180 + 0, GY, 410, mix(POSE.stand(), { lean: 0.05, arms: [[0.2, 0.3], [1.25, 0.3]], legs: [[-0.1, 0], [0.1, 0]] }, stop), { dir: 1, rim: 'rgba(120,200,255,.7)', cap: true });
+  person(380, GY, 410, mix(POSE.stand(), POSE.aim(1), raise), { dir: 1, rim: 'rgba(255,200,140,.5)', gun: 'pistol', splat: 0.7 });
+  X.restore();
+  // face flash
+  const fk = seg(u, tf - 0.1, tf + 2.6);
+  if (fk > 0 && fk < 1) { const a = Math.sin(fk * Math.PI); X.save(); X.globalAlpha = a; X.fillStyle = 'rgba(0,0,0,.6)'; X.fillRect(0, 0, W, H);
+    X.beginPath(); X.arc(540, 700, 330, 0, 7); X.clip(); X.fillStyle = '#120a0a'; X.fillRect(0, 0, W, H); face(540, 740, 270, u, { burn: true, seed: 3, look: -1, brow: 0.15 });
+    X.restore(); X.save(); X.globalAlpha = a; X.strokeStyle = '#a3101a'; X.lineWidth = 8; X.beginPath(); X.arc(540, 700, 330, 0, 7); X.stroke(); X.restore(); }
+};
+S.girl = (u, L) => {
+  const tg = T('girl', 'كانت'), tw = T('girl', 'ذهبت');
+  const z = lerp(1.0, 1.35, ease(seg(u, tg - 1, tg + 3))) + 0.5 * ease(seg(u, tw, L)), cx = lerp(560, 760, ease(seg(u, tg - 1, tg + 3)));
+  X.save(); cam(cx, lerp(980, 900, ease(seg(u, tg - 1, L))), z);
+  sky('#14161e', '#2f3340'); X.fillStyle = '#1a1c24'; X.fillRect(380, 300, 900, 1100);
+  // office window
+  X.fillStyle = '#e2b77a'; X.fillRect(460, 560, 560, 560);
+  const g = X.createRadialGradient(820, 780, 40, 820, 780, 520); g.addColorStop(0, 'rgba(255,235,190,.9)'); g.addColorStop(1, 'rgba(120,70,30,.9)'); X.fillStyle = g; X.fillRect(460, 560, 560, 560);
+  X.save(); X.beginPath(); X.rect(460, 560, 560, 560); X.clip();
+  X.fillStyle = '#3a2412'; X.fillRect(560, 960, 420, 30); X.fillRect(580, 990, 20, 140); X.fillRect(940, 990, 20, 140);
+  X.fillStyle = '#2b1a0c'; X.fillRect(900, 900, 60, 60); glow(930, 880, 120, 'rgba(255,240,200,.9)');
+  // man seated (normal features): head turns to follow
+  const look = lerp(-0.2, 0.25, seg(u, 0, L));
+  const m = person(760, 1120, 380, POSE.sit(), { dir: -1, color: '#24160c' });
+  X.save(); X.translate(m.head[0], m.head[1]); X.fillStyle = '#c9a07a'; X.beginPath(); X.ellipse(-4, 2, m.hr * 0.95, m.hr * 1.05, 0, 0, 7); X.fill();
+  X.fillStyle = '#24160c'; X.beginPath(); X.ellipse(0, -m.hr * 0.55, m.hr * 1.0, m.hr * 0.55, 0, Math.PI, 0); X.fill();
+  circ(-m.hr * (0.4 + look), -m.hr * 0.05, 3.5, '#1a0e06'); circ(m.hr * (0.25 - look), -m.hr * 0.05, 3.5, '#1a0e06');
+  X.strokeStyle = '#5a3a22'; X.lineWidth = 3; X.beginPath(); X.arc(-m.hr * 0.05, m.hr * 0.2, m.hr * 0.3, 1.1, Math.PI - 1.1); X.stroke(); X.restore();
+  // girl, head bowed
+  person(600, 1120, 250, { lean: 0.15, tilt: 0.75, arms: [[0.15, 0.4], [0.25, 0.5]], legs: [[-0.03, 0], [0.04, 0]] }, { dir: -1, color: '#1e120a', hair: true, dress: 'short' });
+  X.restore();
+  X.fillStyle = '#0d0e12'; X.fillRect(450, 550, 580, 16); X.fillRect(450, 1112, 580, 16); X.fillRect(732, 560, 10, 560);
+  ground('#050506');
+  // protagonist passes, head turned to the window
+  const px = lerp(-100, 560, seg(u, 0, L * 0.92));
+  person(px, GY + 30, 430, mix(POSE.walk(u * 4.5), { lean: -0.05, tilt: -0.25, arms: [[0, 0.2], [0, 0.2]], legs: [[0, 0], [0, 0]] }, 0.25), { dir: 1, rim: 'rgba(255,200,140,.45)', splat: 0.7, gun: 'pistol' });
+  X.restore();
+  fog(u, '150,150,170', 0.1);
+};
+S.home = (u, L) => {
+  X.save(); cam(540, 1000, lerp(1, 1.15, seg(u, 0, L)));
+  sky('#0b0c12', '#2a2d38'); fog(u, '160,165,180', 0.25, 900, 1400);
+  X.fillStyle = '#0a0b10'; X.fillRect(470, 1090, 140, 140); poly([[455, 1095], [625, 1095], [540, 1030]], '#0a0b10'); X.fillStyle = 'rgba(255,200,130,.85)'; X.fillRect(525, 1170, 30, 60); glow(540, 1200, 140, 'rgba(255,200,130,.4)');
+  ground('#050506', 1230); poly([[500, 1230], [580, 1230], [900, H], [180, H]], '#0d0e12');
+  const s = lerp(1, 0.4, seg(u, 0, L)); person(540, lerp(1700, 1380, seg(u, 0, L)), 420 * s, POSE.walk(u * 4), { dir: 1, rim: 'rgba(255,200,140,.35)' });
+  X.restore();
+};
+S.end = (u, L) => {
+  X.fillStyle = '#000'; X.fillRect(0, 0, W, H); fog(u, '120,10,10', 0.15, 700, 1100);
+  const a = ease(seg(u, 0.3, 1.5)) * (hash(Math.floor(u * 16)) < 0.1 ? 0.4 : 1);
+  X.globalAlpha = a; X.shadowColor = 'rgba(200,0,0,.8)'; X.shadowBlur = 40; txt('المشهد الثاني...', W / 2, 860, 120, '#efe9e4', 700, "'Reem Kufi'"); X.shadowBlur = 0;
+  X.globalAlpha = ease(seg(u, 1.6, 2.6)); txt('يُتبع', W / 2, 1060, 64, '#b3121b', 700); X.globalAlpha = 1;
+};
+
+// ---------- captions ----------
+function captions(t) {
+  const c = CH.find(c => t >= c.t && t < c.e); if (!c) return;
+  const l = LN[c.li], who = l.voice.includes('Sana') ? 'المرأة' : l.voice.includes('Taim') ? 'صاحبي' : null;
+  const a = ease(seg(t, c.t, c.t + 0.15)) * (1 - seg(t, c.e - 0.12, c.e));
+  X.save(); X.globalAlpha = a; X.font = '900 64px Cairo'; X.direction = 'rtl'; X.textBaseline = 'middle'; X.textAlign = 'right';
+  const ws = c.w.map(w => w.d || w.w), sp = 20, wd = ws.map(s => X.measureText(s).width), tot = wd.reduce((p, q) => p + q, 0) + sp * (ws.length - 1);
+  let x = W / 2 + tot / 2; const y = 1660;
+  if (who) { X.font = '700 40px Cairo'; X.textAlign = 'center'; X.fillStyle = who === 'المرأة' ? '#b9d4ff' : '#8fd6ff'; X.fillText('— ' + who + ' —', W / 2, y - 88); X.font = '900 64px Cairo'; X.textAlign = 'right'; }
+  c.w.forEach((w, i) => {
+    const cur = t >= w.t && t < (c.w[i + 1] ? c.w[i + 1].t : c.e), done = t >= w.t;
+    X.shadowColor = 'rgba(0,0,0,.95)'; X.shadowBlur = 18;
+    X.fillStyle = cur ? (who ? '#cfe2ff' : '#ff3b30') : done ? '#f4efe9' : 'rgba(244,239,233,.35)';
+    X.fillText(ws[i], x, y); x -= wd[i] + sp;
+  });
+  X.restore();
+}
+
+// ---------- frame ----------
+window.render = t => {
+  X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.fillStyle = '#000'; X.fillRect(0, 0, W, H);
+  const s = SC.find(s => t >= s.t && t < s.e) || SC[SC.length - 1], u = t - s.t, L = s.e - s.t;
+  X.save(); S[s.id](u, L); X.restore();
+  X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.shadowBlur = 0;
+  // grade: vignette, grain, flicker, bottom band
+  const v = X.createRadialGradient(W / 2, H * 0.45, 320, W / 2, H * 0.45, 1250); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.85)'); X.fillStyle = v; X.fillRect(0, 0, W, H);
+  const b = X.createLinearGradient(0, 1450, 0, H); b.addColorStop(0, 'rgba(0,0,0,0)'); b.addColorStop(0.35, 'rgba(0,0,0,.75)'); b.addColorStop(1, 'rgba(0,0,0,.95)'); X.fillStyle = b; X.fillRect(0, 1450, W, H - 1450);
+  const f = Math.floor(t * 30); X.globalAlpha = 0.07; X.globalCompositeOperation = 'overlay';
+  for (let yy = -256; yy < H; yy += 256) for (let xx = -256; xx < W; xx += 256) X.drawImage(NOISE, xx + hash(f) * 256, yy + hash(f + 1) * 256);
+  X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1;
+  X.fillStyle = `rgba(0,0,0,${0.06 * hash(f * 3)})`; X.fillRect(0, 0, W, H);
+  // scene transitions (fade through black)
+  const fin = 1 - seg(u, 0, 0.5), fout = seg(u, L - 0.45, L); const k = Math.max(s.id === 'title' ? 0 : fin, s.id === 'end' ? 0 : fout);
+  if (k > 0) { X.fillStyle = `rgba(0,0,0,${k})`; X.fillRect(0, 0, W, H); }
+  if (s.id !== 'title' && s.id !== 'end') captions(t);
+};
+</script></body></html>
